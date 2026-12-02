@@ -98,6 +98,8 @@ was measured with them.
 
 ## Known problems
 
+- `leonida.exe` needs Microsoft's Visual C++ Redistributable (2015-2022, x64). Most PCs with games on them have
+  it; if Windows says `VCRUNTIME140.dll` or `VCRUNTIME140_1.dll` was not found, install it from Microsoft's site.
 - For a moment while a save loads, the PC can still run nearly out of free memory before the memory step acts.
   Close browsers and other large programs before a session on a 32 GB PC.
 - Each time the memory step acts, the game pauses for one to two seconds. It acts at most once a minute.

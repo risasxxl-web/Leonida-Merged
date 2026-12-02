@@ -53,6 +53,8 @@ If something stops
     its shaders (slower). If it ends with "0 shaders in the cache", game-path.txt does not name the game's own
     .exe in the folder that holds the game's files. The step can also be skipped: Play.cmd translates each shader
     when the game first needs it, with more stutter at first.
+  - "VCRUNTIME140.dll (or VCRUNTIME140_1.dll) was not found": install Microsoft's Visual C++ Redistributable
+    for Visual Studio 2015-2022, x64, from Microsoft's site. Most PCs with games on them have it already.
   - "The game was not found": game-path.txt must hold one line, the full path of the game's .exe, without quotes.
   - To see what the runtime says: set LM_LOG=1 before Play.cmd, then read %LOCALAPPDATA%\leonida-merged\last-run.log.
 
