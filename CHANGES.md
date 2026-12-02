@@ -123,6 +123,13 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
   made about 3,000 before the game (about 10 minutes) and then had none to compile. "Preload ALL shaders" does
   all of them once, ahead.
 
+## 2 December 2026, evening (package only; `leonida.exe` is the same as in `v2026.12.02.9`)
+
+- `preload-all.ps1` ended in a loop: a few pipelines cannot be made on a given card at all ("have no host
+  pipeline"; the game leaves them out too), are never counted as made, and were tried again every few seconds.
+  A round that tries only those now ends the tool with DONE. Seen on the build PC: 88,569 of 88,576 made, 7 that
+  cannot be, DONE in 7 seconds.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)
