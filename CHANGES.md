@@ -66,6 +66,18 @@ setting's name. Its two unit tests came with it.
   `before-play.ps1` puts in a copy of the one another build's folder on the PC has, then writes the size. Where
   there is none anywhere it says so and `Play.cmd` waits for a key. Every start prints what was done.
 
+- **F1 menu:** the menu writes what is chosen in it to a file and expects the start script to apply that file at
+  the next start. The launchers never did, so nothing chosen in F1 was kept (reported by two players).
+  `_env.cmd` now runs `menu-settings.ps1`, which applies the file over the settings file as the original
+  project's `scripts/play-nvidia.ps1` does, with the checks that follow it there (DLSS and DLSS frame generation
+  are not in this build and are left off; FSR 3 frame generation only with AMD's DLLs in place). It also clears
+  settings left over in the window and names `Play.cmd` as what the menu's "SAVE AND RESTART NOW" starts.
+  Tested with a stand-in for the runtime, not in the game.
+- **First-start list:** `first-start-pipelines.txt` holds the names (32 hex digits each) of the 3,485 pipelines
+  the game drew with on the build PC. `prepare.ps1` adds them to the PC's own list of pipelines to make early, so
+  a first session compiles them while the game loads instead of in play. Names only: the files that hold the
+  game's own shader and pipeline data stay on the PC that made them. Not tested on a second PC.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)

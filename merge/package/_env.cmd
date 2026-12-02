@@ -11,6 +11,11 @@ rem   Cache:         %LOCALAPPDATA%\leonida-merged\cache, or the cache folder of
 set "HERE=%~dp0"
 set "EXE=%HERE%leonida.exe"
 if not exist "%EXE%" goto :noexe
+rem Settings left over in this window go (a start from the F1 menu's "SAVE AND RESTART NOW" comes with all of the
+rem last start's); where your files are stays. The original project's start script does the same.
+for /f "delims==" %%V in ('set LEONIDA_ 2^>nul') do if /i not "%%V"=="LEONIDA_CONFIG" if /i not "%%V"=="LEONIDA_GAME_DIR" if /i not "%%V"=="LEONIDA_CACHE_DIR" if /i not "%%V"=="LEONIDA_DATA_DIR" set "%%V="
+if defined LM_CONSOLE_FROM_FILE set "LM_CONSOLE="
+set "LM_CONSOLE_FROM_FILE="
 set "GAME=%~1"
 if not defined GAME if exist "%HERE%game-path.txt" set /p GAME=<"%HERE%game-path.txt"
 if not defined GAME goto :nogame
@@ -30,16 +35,26 @@ if not defined LM_SETTINGS set "LM_SETTINGS=%HERE%settings-seriesx-1440p-24gb-ca
 if not exist "%LM_SETTINGS%" goto :nosettings
 for /f "usebackq eol=# tokens=1* delims==" %%A in ("%LM_SETTINGS%") do set "%%A=%%B"
 rem The console profile the game is started with: LM_CONSOLE if it was set before starting, else the settings
-rem file's LEONIDA_MENU_CONSOLE line, else series-x.
+rem file's LEONIDA_MENU_CONSOLE line, else series-x. A profile chosen in the F1 menu goes over both (below).
+if not defined LM_CONSOLE set "LM_CONSOLE_FROM_FILE=1"
 if not defined LM_CONSOLE set "LM_CONSOLE=%LEONIDA_MENU_CONSOLE%"
 if not defined LM_CONSOLE set "LM_CONSOLE=series-x"
-if /i not "%LM_CONSOLE%"=="series-x" if /i not "%LM_CONSOLE%"=="series-s" goto :badconsole
 set "LM_HOME_GIVEN="
 if defined LM_HOME set "LM_HOME_GIVEN=1"
 if not defined LM_HOME set "LM_HOME=%LOCALAPPDATA%\leonida-merged"
 if not exist "%LM_HOME%\cache" mkdir "%LM_HOME%\cache"
 set "LEONIDA_CACHE_DIR=%LM_HOME%\cache"
+rem What the F1 menu saves (leonida-settings.txt in LM_HOME) is applied over the settings file at every start:
+rem the menu only writes that file, and nothing chosen in it was kept before this step was here (2 Dec 2026).
+rem LM_NO_MENU_FILE=1 before starting leaves the saved choices out for one start; RESET ALL TO PLAY DEFAULTS in
+rem the menu, or deleting the file, drops them for good.
 set "LEONIDA_MENU_FILE=%LM_HOME%\leonida-settings.txt"
+for /f "usebackq delims=" %%L in (`powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%menu-settings.ps1"`) do set "%%L"
+if /i not "%LM_CONSOLE%"=="series-x" if /i not "%LM_CONSOLE%"=="series-s" goto :badconsole
+set "LEONIDA_MENU_CONSOLE=%LM_CONSOLE%"
+rem How the menu's "SAVE AND RESTART NOW" starts the game again: Play.cmd with the same game.
+set "LEONIDA_MENU_PLAY=%HERE%Play.cmd"
+set "LEONIDA_MENU_ARGS='%GAME:'=''%'"
 rem Where the saves are: the player's own place first, never one this package picks over it.
 rem   1. LEONIDA_DATA_DIR, if it was set before starting
 rem   2. the first line of saves-path.txt in this folder (see saves-path.example.txt)

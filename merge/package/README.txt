@@ -36,6 +36,23 @@ Stutter: what is made before the game starts
       they are made again (minutes). After a long session in new places this part can take ten minutes.
     - This only works if the game was quit with Alt+F4 (see "How to quit"): a game that was cut off did not
       save what it compiled, nor the list of what it drew with.
+    - The first-start list (first-start-pipelines.txt, 3,485 names of pipelines, nothing of the game's own):
+      the ones the game drew with on the PC this package is made on (Series X profile, the hours played
+      there). Play.cmd adds them to your PC's list. On a PC that never ran the game they are then compiled
+      while the game LOADS the first time (minutes longer, the top line counts them down) instead of in the
+      middle of play; from the second start on they are made before the game starts. Not tested on a second
+      PC, and how many of them the Series S profile uses is not known. LM_NO_FIRST_LIST=1 leaves it out.
+
+  The line "SHADERS COMPILING: ... LEFT" at the top of the picture
+    The game's graphics programs are written for the console's chip. Your graphics driver has to build each
+    combination the game draws with (a "pipeline") for your card before the game can draw with it. The line
+    shows while some are waiting to be built, and the number is how many. It is normal for a short while at
+    every start (the saved ones are loaded then) and whenever you come to something the game has not drawn on
+    your PC before. It is not normal for places you have already been: that means the last session was not quit
+    with Alt+F4, or the driver's cache is full (see the NVIDIA line below).
+    "It should make all 88,000 before the start": the game creates that many while it loads, and draws with a
+    few thousand of them. Making all of them ahead is hours of the whole processor and several GB of files, and
+    was never run by us, so Play.cmd makes the ones known to be drawn with.
   NVIDIA cards: set "Shader Cache Size" to Unlimited in the NVIDIA Control Panel (Manage 3D settings). The
   driver keeps pipelines in files of at most that size (4 GB unless raised). A full one keeps nothing new, and
   the game then makes everything again while it runs. Play.cmd says so when it sees a full one.
@@ -96,12 +113,26 @@ Menus too big or too small
   That file is in the saves folder, so a build that shares the folder sees the size too.
   LM_KEEP_MENU_SIZE=1 before Play.cmd leaves the file alone.
 
+The F1 menu: what you choose there is kept now
+  Most lines of the F1 menu take effect at the NEXT start: the menu writes them to
+  %LOCALAPPDATA%\leonida-merged\leonida-settings.txt, and the start script has to apply that file. Earlier
+  downloads of this package never did, so nothing chosen in F1 was kept. Play.cmd now applies it at every start,
+  over the settings file, and prints "Settings saved in the F1 menu are applied: ...".
+    - In the menu choose SAVE FOR NEXT START (then quit with Alt+F4 and start again) or SAVE AND RESTART NOW.
+    - RESET ALL TO PLAY DEFAULTS drops everything saved there. LM_NO_MENU_FILE=1 before Play.cmd leaves the
+      saved choices out for one start.
+    - Not in this build: DLSS and DLSS frame generation (a choice of them is left off, and the window says
+      so). FSR 3 frame generation needs AMD's two FidelityFX DLLs in amd-sdk\FidelityFX\bin in this folder.
+      SMOOTH MOTION does nothing here.
+    - Series X with UPSCALE set to stretch is experimental in the runtime (the world comes out unlit).
+  Tested with a stand-in for the runtime, not in the game.
+
 Things to know
   - No file here uses DLSS or frame generation. All ask for full screen (LEONIDA_FULLSCREEN=0 for a window).
     The Series X files draw 2560x1440; for another screen change LEONIDA_OUTPUT.
   - A laptop with two graphics chips: add a line LEONIDA_ADAPTER=NVIDIA (any part of the card's name) to the
     settings file in use, so the runtime does not start on the built-in chip.
-  - F1 opens the runtime's own menu, F3 its numbers panel.
+  - F1 opens the runtime's own menu (see above), F3 its numbers panel.
   - Close animated wallpapers and desktop pets before playing: on the test PC they took about a quarter of the card.
   - LEONIDA_HOST_RELIEF_MB=0 in the settings file turns the memory step off; a number sets its threshold in MB.
   - LEONIDA_WINDOWS_BAR_MB is 0 here and was never run on the test PC. Leave it at 0 unless you know your PC.

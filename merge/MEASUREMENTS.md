@@ -90,6 +90,9 @@ original's 25.3 on an idle PC. It has to be repeated on an idle PC before anythi
 
 ## Not tested
 
+- The F1-menu step (`menu-settings.ps1`) and the first-start list: run against a stand-in for the runtime in a
+  staged folder (the settings each start hands over, the restart from the menu, a folder name with spaces and
+  brackets). Not run with the game.
 - Long sessions, the city, driving. Only the two scenes above.
 - `LEONIDA_WINDOWS_BAR_MB` (the game's memory in card memory the processor writes to directly). It is 0 in every
   settings file. On the test PC a different build that let worker threads write such memory froze the graphics

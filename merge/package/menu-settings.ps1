@@ -1,0 +1,86 @@
+# Run by _env.cmd. What the F1 menu saved goes over the settings file's values, at every start.
+#
+# The F1 menu in the game does not change most settings while the game runs: it writes them to a file
+# (LEONIDA_MENU_FILE, leonida-settings.txt) and expects the start script to apply that file at the next start.
+# Earlier downloads of this package never did, so nothing chosen in F1 was kept. This is that step, taken from the
+# original project's scripts/play-nvidia.ps1 (GPL-3.0-or-later; "What the F1 menu saved ... over the settings
+# above. An empty value unsets one.") together with the checks that follow it there.
+#
+# It prints NAME=VALUE lines (NAME= for "unset"); _env.cmd sets them. Notes for the player go to the window.
+# LM_NO_MENU_FILE=1 before starting leaves the saved choices out for one start.
+$ErrorActionPreference = 'Stop'
+function Say($text) { [Console]::Error.WriteLine($text) }
+$console = "$env:LM_CONSOLE"
+$set = [ordered]@{}
+function Now($name) { if ($set.Contains($name)) { "$($set[$name])" } else { "$([Environment]::GetEnvironmentVariable($name))" } }
+function Drop($name) { if (Now $name) { $set[$name] = '' } }
+
+$file = $env:LEONIDA_MENU_FILE
+$saved = @()
+if ($env:LM_NO_MENU_FILE -ne '1' -and $file -and (Test-Path -LiteralPath $file)) {
+    # Where the files are, and how the menu starts the game again, are the launcher's to set, not the menu file's.
+    $never = 'LEONIDA_CONFIG', 'LEONIDA_GAME_DIR', 'LEONIDA_CACHE_DIR', 'LEONIDA_DATA_DIR', 'LEONIDA_MENU_FILE', 'LEONIDA_MENU_PLAY', 'LEONIDA_MENU_ARGS'
+    foreach ($line in Get-Content -LiteralPath $file) {
+        if ($line -notmatch '^\s*(LEONIDA_[A-Z0-9_]+)\s*=(.*)$') { continue }
+        $k = $Matches[1]; $v = $Matches[2].Trim()
+        if ($never -contains $k) { continue }
+        # (A value this window could not take as it is: none of the menu's own values has such a character.)
+        if ($v -match '["%!^&|<>]') { Say "F1 menu: the saved value of $k is left out (it has a character this launcher cannot pass on)."; continue }
+        if ($k -eq 'LEONIDA_MENU_CONSOLE') {
+            if ($v -eq 'series-x' -or $v -eq 'series-s') { $console = $v; $saved += "console $v" }
+            continue
+        }
+        $set[$k] = $v
+        $saved += $(if ($v) { "$k=$v" } else { "$k unset" })
+    }
+}
+
+# The checks the original script makes after the menu's values. This package's leonida.exe is built without DLSS
+# and without NVIDIA's Streamline, so the two choices that need them fall back as they do there.
+if ((Now 'LEONIDA_UPSCALE') -eq 'dlss') {
+    if ($console -eq 'series-x') {
+        Drop 'LEONIDA_UPSCALE'
+        Say "F1 menu: DLSS is not in this build. The game's own upscaler is used."
+    } else {
+        $set['LEONIDA_UPSCALE'] = 'stretch'
+        Say 'F1 menu: DLSS is not in this build. The picture is stretched instead.'
+    }
+}
+if (Now 'LEONIDA_FRAME_GEN') {
+    Drop 'LEONIDA_FRAME_GEN'
+    Say "F1 menu: DLSS frame generation needs NVIDIA's Streamline files, which this build does not have: left off."
+}
+if ((Now 'LEONIDA_FSR_FRAMEGEN') -eq '1') {
+    $fsrDir = Now 'LEONIDA_FIDELITYFX_DIR'
+    if (-not $fsrDir) { $fsrDir = Join-Path $PSScriptRoot 'amd-sdk\FidelityFX\bin' }
+    $missing = 'amd_fidelityfx_loader_dx12.dll', 'amd_fidelityfx_framegeneration_dx12.dll' | Where-Object { -not (Test-Path -LiteralPath (Join-Path $fsrDir $_)) }
+    if ($missing) {
+        Say "F1 menu: FSR 3 frame generation needs AMD's amd_fidelityfx_loader_dx12.dll and amd_fidelityfx_framegeneration_dx12.dll"
+        Say "  in $fsrDir (the FidelityFX SDK's bin folder, from AMD's GitHub): left off."
+        Drop 'LEONIDA_FSR_FRAMEGEN'
+    } elseif ((Now 'LEONIDA_BVH_BUILDER') -eq '1' -and (Now 'LEONIDA_FG_WITH_RT') -ne '1') {
+        Say 'F1 menu: ray tracing is on: FSR 3 frame generation is left off.'
+        Drop 'LEONIDA_FSR_FRAMEGEN'
+    } else {
+        $set['LEONIDA_FIDELITYFX_DIR'] = $fsrDir
+        if (-not (Now 'LEONIDA_TEXTURE_ROOM_PERCENT')) { $set['LEONIDA_TEXTURE_ROOM_PERCENT'] = '80' }
+    }
+}
+if ($console -eq 'series-x') {
+    if ((Now 'LEONIDA_UPSCALE') -eq 'stretch') {
+        Say 'F1 menu: Series X with a stretched picture is experimental in the runtime: the world is not lit on this path yet.'
+        Say '  (In F1, set UPSCALE back, or choose RESET ALL TO PLAY DEFAULTS, to get the picture back.)'
+        $set['LEONIDA_FSR_UPSCALER'] = '1'
+        Drop 'LEONIDA_OWN_UPSCALER'
+        if (-not (Now 'LEONIDA_RENDER_SCALE')) { $set['LEONIDA_RENDER_SCALE'] = '0.6667' }
+    } else {
+        Drop 'LEONIDA_FSR_UPSCALER'
+    }
+}
+
+if ($saved.Count) { Say "Settings saved in the F1 menu are applied: $($saved -join ', ')" }
+foreach ($k in $set.Keys) {
+    if ("$($set[$k])" -ne "$([Environment]::GetEnvironmentVariable($k))") { Write-Output "$k=$($set[$k])" }
+}
+if ($console -and $console -ne "$env:LM_CONSOLE") { Write-Output "LM_CONSOLE=$console" }
+exit 0

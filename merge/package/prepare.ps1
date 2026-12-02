@@ -8,8 +8,14 @@
 #    when there is nothing new, minutes after a session in new places, after a new graphics driver, or after
 #    the graphics driver's shader cache was emptied.
 #
-# What it cannot do: which pipelines a place needs is known only once the game has drawn that place on this
-# computer. A place seen for the first time still makes its pipelines while you play, once.
+# 3. The first-start list (first-start-pipelines.txt in this folder): the names (32 hex digits each, nothing of
+#    the game's own) of the pipelines the game drew with on the PC this package is made on, Series X profile,
+#    in the hours played there. They are added to this computer's own list, so that the game makes them while
+#    it LOADS instead of in the middle of play, and so that step 2 makes them ahead from the second start on.
+#    A name the game does not use on this computer does nothing. Not tested on a second computer.
+#
+# What it cannot do: which pipelines a place needs is known only once the game has drawn that place, here or on
+# the PC the first-start list comes from. A place neither has seen still makes its pipelines while you play, once.
 #
 # This is the precompile step of the original project's scripts/play-nvidia.ps1 (GPL-3.0-or-later), with its
 # check of NVIDIA's shader cache files. Added here: the pipelines part is left out, with a line that says so,
@@ -17,6 +23,7 @@
 #
 #   LM_NO_PREPARE=1 before starting   leaves the whole step out (the game then makes everything while it runs)
 #   LM_NO_WARM=1 before starting      leaves the pipelines part out
+#   LM_NO_FIRST_LIST=1 before starting leaves the first-start list out
 if ($env:LM_NO_PREPARE -eq '1') { exit 0 }
 $leonida = $env:EXE
 $game = $env:GAME
@@ -46,12 +53,47 @@ try {
     if ($LASTEXITCODE) {
         Write-Host "  That step ended with an error (code $LASTEXITCODE): the game translates what is missing while it runs."
     }
+    # The first-start list goes into this computer's list of pipelines to make early (one name a line; the
+    # runtime reads it at start and writes it back with what the session added).
+    $seeded = $false
+    $seedFile = Join-Path $PSScriptRoot 'first-start-pipelines.txt'
+    if ($env:LM_NO_FIRST_LIST -ne '1' -and (Test-Path -LiteralPath $seedFile)) {
+        try {
+            $earlyFile = Join-Path $pipelineDir 'early-pipelines.txt'
+            $names = New-Object 'System.Collections.Generic.HashSet[string]'
+            if (Test-Path -LiteralPath $earlyFile) {
+                foreach ($line in [IO.File]::ReadAllLines($earlyFile)) { if ($line) { [void]$names.Add($line) } }
+            }
+            $own = $names.Count
+            foreach ($line in [IO.File]::ReadAllLines($seedFile)) {
+                if ($line -match '^[0-9a-f]{32}$') { [void]$names.Add($line) }
+            }
+            $added = $names.Count - $own
+            if ($added) {
+                New-Item -ItemType Directory -Force -Path $pipelineDir | Out-Null
+                $tmp = "$earlyFile.new"
+                [IO.File]::WriteAllText($tmp, (@($names) -join "`n"), (New-Object Text.UTF8Encoding $false))
+                Move-Item -LiteralPath $tmp -Destination $earlyFile -Force
+                Write-Host "Pipelines: $added names from this package's first-start list were added to this computer's list ($own before)."
+            }
+            $seeded = $true
+        } catch {
+            Write-Host "Pipelines: the first-start list could not be added ($_)."
+        }
+    }
     if ($env:LM_NO_WARM -eq '1') {
         # Left out on request.
     } elseif (-not (Test-Path -LiteralPath (Join-Path $pipelineDir 'known-pipelines.bin'))) {
-        Write-Host 'Pipelines: none are known on this computer yet (the game has not run here with this build).'
-        Write-Host '  In the first session they are made while you play, which shows as stutter. From the next'
-        Write-Host '  start on, the ones a session drew with are made here, before the game starts.'
+        Write-Host 'Pipelines: the game has not run on this computer with this build yet, so none can be made before it starts.'
+        if ($seeded) {
+            Write-Host '  In this first session the game makes the ones on the first-start list while it LOADS: the first loading'
+            Write-Host '  takes minutes longer and the top line says SHADERS COMPILING with a number that counts down. Wait for it.'
+            Write-Host '  Places the list does not cover are still made while you play, once. From the next start on, all of'
+            Write-Host '  them are made here, before the game starts.'
+        } else {
+            Write-Host '  In the first session they are made while you play, which shows as stutter. From the next'
+            Write-Host '  start on, the ones a session drew with are made here, before the game starts.'
+        }
     } else {
         Write-Host 'Making the pipelines earlier sessions drew with: seconds when nothing is new, minutes after new places ...'
         # The driver keeps what these processes compile in its own files, of at most its "Shader Cache Size" each
