@@ -185,6 +185,9 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
 - The launcher's PLAY runs it before every start (seconds when everything is there), with its count in the
   window and a PLAY NOW ANYWAY button; one preload at a time.
 - Not yet seen in a game session after a complete run when this was written.
+- Then (v2026.12.02.15): PLAY starts the game only when the preload reports everything made (no PLAY NOW ANYWAY);
+  a preload running in its own window is ended and goes on in the launcher's. Only a computer where the game has
+  never run is let through (the game's list of its pipelines is written by its first run).
 
 ## Added files (not part of the original source)
 

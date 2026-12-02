@@ -254,6 +254,20 @@ namespace LeonidaLauncher
             return build > 0 && build < 22000 && !File.Exists(Path.Combine(Dir, "D3D12", "D3D12Core.dll"));
         }
 
+        /// <summary>Ends a preload running in its own window (it goes on here; what it made stays made).</summary>
+        public static void EndPreloadsElsewhere()
+        {
+            try
+            {
+                using (var q = new ManagementObjectSearcher("SELECT ProcessId, ParentProcessId, CommandLine FROM Win32_Process WHERE Name = 'powershell.exe'"))
+                    foreach (ManagementObject o in q.Get())
+                        if (((o["CommandLine"] ?? "").ToString()).IndexOf("preload-all.ps1", StringComparison.OrdinalIgnoreCase) >= 0)
+                            foreach (var id in new[] { o["ParentProcessId"], o["ProcessId"] })
+                                try { Process.Start(new ProcessStartInfo("taskkill", "/PID " + id + " /T /F") { CreateNoWindow = true, UseShellExecute = false }).WaitForExit(); } catch { }
+            }
+            catch { }
+        }
+
         /// <summary>A preload already running (its own window, or another launcher's).</summary>
         public static bool PreloadRunningElsewhere()
         {
@@ -505,7 +519,7 @@ namespace LeonidaLauncher
             status = new Label { Text = "", ForeColor = Text1, MaximumSize = new Size(620, 0), AutoSize = true, Margin = new Padding(0, 4, 0, 10) };
             anywayButton = MakeButton("PLAY NOW ANYWAY", false);
             anywayButton.Visible = false;
-            anywayButton.Click += (s, e) => PlayAnyway();
+            anywayButton.Click += (s, e) => PlayAnyway(); // not shown: the game never starts before everything is prepared
             updateButton = MakeButton("Update now", false);
             updateButton.Visible = false;
             updateButton.Click += (s, e) => DoUpdate();
@@ -565,26 +579,29 @@ namespace LeonidaLauncher
             // Every pipeline of the game made before it starts, always: the preload first. When all are made already it
             // only checks (seconds). On a computer where the game never ran yet it has nothing to go by and ends at once.
             log.Clear();
-            if (App.PreloadRunningElsewhere())
-            {
-                Say("The preload is running in its own window. Wait for it to finish, or press PLAY NOW ANYWAY.");
-                anywayButton.Visible = true;
-                return;
-            }
+            // A preload in its own window is ended and run here instead, so that the game never starts before it is done.
+            App.EndPreloadsElsewhere();
             playButton.Enabled = false; playButton.Text = "PREPARING ...";
-            anywayButton.Visible = true;
             preloadCancelled = false;
+            lastPreloadEnd = "";
             Say("Making every shader and pipeline of the game ready before it starts ...");
             preloading = app.Run("Preload ALL shaders once (takes hours).cmd", g, PreloadLine, () => BeginInvoke(new Action(() =>
             {
                 preloading = null;
-                anywayButton.Visible = false;
-                if (!preloadCancelled) StartGame();
+                if (preloadCancelled) return;
+                if (lastPreloadEnd == "done") StartGame();
+                else
+                {
+                    // Not complete (stopped, no space, a failure): the game is NOT started (no compiling while playing).
+                    playButton.Enabled = true; playButton.Text = "PLAY";
+                    status.Text = "Not everything is prepared yet, so the game was not started: " + (lastPreloadEnd.Length > 0 ? lastPreloadEnd : "the preparation ended early (see the text below)") + ". Press PLAY to go on.";
+                }
             })));
         }
 
         Process preloading;
         bool preloadCancelled;
+        string lastPreloadEnd = "";
 
         void PreloadLine(string line)
         {
@@ -594,8 +611,15 @@ namespace LeonidaLauncher
             var r = System.Text.RegularExpressions.Regex.Match(line, @"^\s*(\d+) of (\d+), (\d+) s");
             if (m.Success) status.Text = "Preparing shaders before the game: " + m.Groups[1].Value + " of " + m.Groups[2].Value + " made, " + m.Groups[3].Value + " left. (Only once; after a new graphics driver again.)";
             else if (r.Success) status.Text = "Preparing shaders before the game: this round " + r.Groups[1].Value + " of " + r.Groups[2].Value + " ...";
-            else if (line.Contains("DONE")) status.Text = "All shaders are ready.";
-            else if (line.Contains("has not been started on this computer")) status.Text = "First start on this computer: the game makes its list now; the next PLAY prepares everything.";
+            else if (line.Contains("DONE")) { status.Text = "All shaders are ready."; lastPreloadEnd = "done"; }
+            else if (line.Contains("has not been started on this computer"))
+            {
+                // The game's list of its pipelines is written by its first run: nothing can be prepared before it.
+                status.Text = "First start on this computer: the game has to run once to list its shaders. Quit it with Alt+F4 once it is in the world; the next PLAY then prepares everything before the game.";
+                lastPreloadEnd = "done";
+            }
+            else if (line.Contains("stopped:")) lastPreloadEnd = line.Trim();
+            else if (line.Contains("round stopped")) lastPreloadEnd = "the game or a launcher was started meanwhile";
         }
 
         void PlayAnyway()
@@ -788,7 +812,7 @@ namespace LeonidaLauncher
             var all = MakeButton("Preload everything (long, once)", false);
             all.Click += (s, e) =>
             {
-                if (App.PreloadRunningElsewhere()) { shaderStatus.Text = "It is running already."; return; }
+                if (App.PreloadRunningElsewhere()) { shaderStatus.Text = "It is running already (PLAY ends it and goes on in this window)."; return; }
                 var psi = new ProcessStartInfo("cmd.exe", "/c \"\"" + Path.Combine(app.Dir, "Preload ALL shaders once (takes hours).cmd") + "\" \"" + app.GamePath() + "\"\"") { UseShellExecute = false, WorkingDirectory = app.Dir };
                 if (app.HomeGiven) psi.EnvironmentVariables["LM_HOME"] = app.Home;
                 if (app.Get("waitfor", "").Length > 0) psi.EnvironmentVariables["LM_WAIT_FOR"] = app.Get("waitfor", "");
