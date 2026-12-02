@@ -838,6 +838,11 @@ pub(crate) fn making() -> u64 {
     make::waiting()
 }
 
+/// MERGE: of those, the ones a draw or dispatch asked for (`make::asked_waiting`): for the frame line.
+pub(crate) fn asked_making() -> u64 {
+    make::asked_waiting()
+}
+
 /// Host pipelines created or loaded from the library since the start.
 #[cfg(windows)]
 pub(crate) fn made() -> u64 {

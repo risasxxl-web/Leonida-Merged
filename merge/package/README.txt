@@ -16,6 +16,8 @@ Start here
   5. Start "Play.cmd". That is the only button you need: before the game starts it gets the game's shaders and
      pipelines ready by itself (minutes the very first time, seconds after), then starts the game.
   6. QUIT WITH ALT+F4 IN THE GAME (see the next lines). Do not close the black window.
+  7. Once, after that first session: "Preload ALL shaders once (takes hours).cmd" makes every pipeline of the
+     game ahead, so that "SHADERS COMPILING" and its stutter do not come back in new places (see below).
 
 How to quit (it matters)
   Press Alt+F4 in the game, or close the game's own window, and give it a few seconds. Only then does the game
@@ -43,16 +45,24 @@ Stutter: what is made before the game starts
       middle of play; from the second start on they are made before the game starts. Not tested on a second
       PC, and how many of them the Series S profile uses is not known. LM_NO_FIRST_LIST=1 leaves it out.
 
+  ALL of them ahead, once: "Preload ALL shaders once (takes hours).cmd"
+    The game knows about 88,600 pipelines. Play.cmd makes the ones earlier sessions drew with; this file makes
+    every one of them, once, into your graphics driver's cache, so that nothing is left to compile when you
+    come somewhere new. Start the game once with Play.cmd first (that is when the game's list is written), quit
+    with Alt+F4, then start this file. Measured on a 24-thread processor: about 800 a minute, so about two hours
+    (a slower processor takes longer). It runs at low priority, waits while the game runs, and can be closed
+    at any time: start it again and it goes on where it was. Run it again after a new graphics driver.
+    It works on a copy of the cache (the cache folder's name with "-all"); the game's own cache is only read.
+
   The line "SHADERS COMPILING: ... LEFT" at the top of the picture
     The game's graphics programs are written for the console's chip. Your graphics driver has to build each
     combination the game draws with (a "pipeline") for your card before the game can draw with it. The line
-    shows while some are waiting to be built, and the number is how many. It is normal for a short while at
-    every start (the saved ones are loaded then) and whenever you come to something the game has not drawn on
-    your PC before. It is not normal for places you have already been: that means the last session was not quit
-    with Alt+F4, or the driver's cache is full (see the NVIDIA line below).
-    "It should make all 88,000 before the start": the game creates that many while it loads, and draws with a
-    few thousand of them. Making all of them ahead is hours of the whole processor and several GB of files, and
-    was never run by us, so Play.cmd makes the ones known to be drawn with.
+    shows while something the game is drawing is still being built, and the number is how many: those things
+    are missing from the picture, or the frame waits for them, until then. It shows when you come to something
+    the game has not drawn on your PC before, unless "Preload ALL shaders" has made it already.
+    Since this version the count is only of those. Earlier versions also counted the saved pipelines being
+    loaded in the background at every start and in every new area (nothing missing on screen), so the line
+    showed far more often than anything was missing.
   NVIDIA cards: set "Shader Cache Size" to Unlimited in the NVIDIA Control Panel (Manage 3D settings). The
   driver keeps pipelines in files of at most that size (4 GB unless raised). A full one keeps nothing new, and
   the game then makes everything again while it runs. Play.cmd says so when it sees a full one.
@@ -114,18 +124,20 @@ Menus too big or too small
   LM_KEEP_MENU_SIZE=1 before Play.cmd leaves the file alone.
 
 The F1 menu: what you choose there is kept now
-  Most lines of the F1 menu take effect at the NEXT start: the menu writes them to
-  %LOCALAPPDATA%\leonida-merged\leonida-settings.txt, and the start script has to apply that file. Earlier
-  downloads of this package never did, so nothing chosen in F1 was kept. Play.cmd now applies it at every start,
-  over the settings file, and prints "Settings saved in the F1 menu are applied: ...".
-    - In the menu choose SAVE FOR NEXT START (then quit with Alt+F4 and start again) or SAVE AND RESTART NOW.
+  Every change in the F1 menu is saved the moment you make it, to
+  %LOCALAPPDATA%\leonida-merged\leonida-settings.txt (the note at the bottom of the menu says SAVED). Before
+  this version a change was written only when SAVE FOR NEXT START was chosen, and a change followed by Esc or
+  Alt+F4 was lost. Lines marked LIVE act at once; the others from the next start (Play.cmd applies the file
+  at every start, over the settings file, and prints "Settings saved in the F1 menu are applied: ...").
+    - SAVE AND RESTART NOW starts the game again with the changes.
     - RESET ALL TO PLAY DEFAULTS drops everything saved there. LM_NO_MENU_FILE=1 before Play.cmd leaves the
       saved choices out for one start.
     - Not in this build: DLSS and DLSS frame generation (a choice of them is left off, and the window says
       so). FSR 3 frame generation needs AMD's two FidelityFX DLLs in amd-sdk\FidelityFX\bin in this folder.
       SMOOTH MOTION does nothing here.
     - Series X with UPSCALE set to stretch is experimental in the runtime (the world comes out unlit).
-  Tested with a stand-in for the runtime, not in the game.
+  The menu's saving is tested by the runtime's own unit test; the start script's part with a stand-in for the
+  runtime. Neither was seen in the game by us.
 
 Things to know
   - No file here uses DLSS or frame generation. All ask for full screen (LEONIDA_FULLSCREEN=0 for a window).

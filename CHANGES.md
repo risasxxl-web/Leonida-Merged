@@ -78,13 +78,37 @@ setting's name. Its two unit tests came with it.
   a first session compiles them while the game loads instead of in play. Names only: the files that hold the
   game's own shader and pipeline data stay on the PC that made them. Not tested on a second PC.
 
+## 2 December 2026, the F1 menu saves at once; the compiling count (a new `leonida.exe`)
+
+**Changed files:** `d3d12/crates/leonida-gpu/src/host/menu.rs`, `d3d12/crates/leonida-gpu/src/pipeline/make.rs`,
+`d3d12/crates/leonida-gpu/src/pipeline.rs` (the exact change is `merge/patches/merge-02-menu-and-count.patch`;
+every changed place is marked `MERGE` in the source).
+
+- **The F1 menu keeps every change at once.** The original menu wrote its file only when SAVE FOR NEXT START or
+  SAVE AND RESTART NOW was chosen; a change followed by Esc, F1 or Alt+F4 was lost, which is what two players
+  reported as "it doesn't save any settings". Each change is now written to the file as it is made. The marks
+  in the menu still show what differs from the start of the run. RESET still empties the file. A unit test
+  (`a_change_is_kept_without_save`) checks the file after changes, after RESET and in a run that starts with the
+  file applied.
+- **"SHADERS COMPILING: n LEFT" counts only what a draw asked for.** The line counted every pipeline queued and
+  not made yet, including the ones started at their creation because an earlier session drew with them: hundreds
+  at every start and in every newly loaded area, loaded from the pipeline library in the background with nothing
+  missing on screen. It now counts the pipelines a draw or dispatch asked for that are not made yet (what the
+  picture lacks or waits for). Nothing else about how pipelines are made or waited for changed.
+- Not run in the game by us when this was written.
+
+**Package:** `preload-all.ps1` and `Preload ALL shaders once (takes hours).cmd`: every pipeline the game knows is
+made once into the graphics driver's cache (`leonida warm` without `--used`, in rounds of 800, on a copy of the
+cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)
-- `merge/patches/`: the change above as a patch against the original file
+- `merge/patches/`: the changes above as patches against the original files
 - `merge/package/`: what the download package holds beside `leonida.exe`: launchers, four settings files, the
   original project's `get-d3d12.ps1` (unchanged)
 - `merge/MEASUREMENTS.md`: what was measured, and how
 - `merge/tools/RunFps.py`: reads the frame-rate lines out of a run's log
 
-Nothing else in `d3d12/` was changed, added or removed.
+Nothing else in `d3d12/` was changed, added or removed: only `residency.rs`, `host/menu.rs`, `pipeline/make.rs`
+and `pipeline.rs` of `d3d12/crates/leonida-gpu/src/`.

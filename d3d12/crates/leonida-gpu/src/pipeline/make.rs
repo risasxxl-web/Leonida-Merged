@@ -51,6 +51,9 @@ pub(crate) struct Pending {
     /// LOCAL: how long draws have waited for it so far, in microseconds
     /// ([`wait_once`]).
     waited_us: AtomicU64,
+    /// MERGE (2 Dec 2026): whether a draw asked for it before it was made ([`note_asked`]): 0 no, 1 yes
+    /// and counted in [`ASKED`], 2 made since.
+    asked: AtomicU8,
     /// LOCAL (fxceless a35c557393): the formats its state declares (zeros
     /// without a graphics state), and the same shaders and state for other
     /// formats bound at a draw ([`for_formats`]): a chain, one link per set.
@@ -184,6 +187,7 @@ impl Pending {
             key: key.finalize().to_hex()[..32].to_owned(),
             used: AtomicBool::new(false),
             waited_us: AtomicU64::new(0),
+            asked: AtomicU8::new(0),
         }
     }
 
@@ -323,6 +327,34 @@ pub(crate) fn waiting() -> u64 {
     WAITING.load(Ordering::Relaxed)
 }
 
+/// MERGE (2 Dec 2026): pipelines a draw or dispatch asked for that are not made yet: what the picture
+/// lacks or waits for. [`waiting`] counts too those started at their creation because an earlier run drew
+/// with them ([`early`]): hundreds at once at every start and in every newly loaded area, loaded from the
+/// pipeline library in the background with nothing missing on screen, and the frame line said
+/// "SHADERS COMPILING" for them (a player: why do I still see shaders compiling, they should compile before
+/// the game starts).
+static ASKED: AtomicU64 = AtomicU64::new(0);
+
+pub(crate) fn asked_waiting() -> u64 {
+    ASKED.load(Ordering::Relaxed)
+}
+
+/// A draw asked for `p`, which is not made yet: counted once. Counted before the state changes, so
+/// that [`note_made`] never takes away what was not added.
+fn note_asked(p: &Pending) {
+    ASKED.fetch_add(1, Ordering::Relaxed);
+    if p.asked.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Relaxed).is_err() {
+        ASKED.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
+/// `p` is made (or refused): no longer counted, whichever thread sees it first.
+fn note_made(p: &Pending) {
+    if p.asked.swap(2, Ordering::AcqRel) == 1 {
+        ASKED.fetch_sub(1, Ordering::Relaxed);
+    }
+}
+
 /// Pipelines made again for the formats bound at a draw, since the start.
 static VARIANTS: AtomicU64 = AtomicU64::new(0);
 
@@ -405,8 +437,12 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
     // on the next launch, even if this run never got to use it.
     note_use(p);
     if p.made.get().is_none() {
+        note_asked(p);
         start(p, REQUESTED);
         wait(p, crate::frame::current());
+        if p.made.get().is_some() {
+            note_made(p);
+        }
     }
     p.made.get()?.as_ref()
 }
@@ -799,6 +835,7 @@ fn workers() -> bool {
                     loop {
                         let p = next(screens_only);
                         p.make();
+                        note_made(&p);
                         if p.was_slow.load(Ordering::Relaxed) {
                             let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
                             queue.slow_now -= 1;
@@ -888,6 +925,33 @@ mod tests {
             std::thread::yield_now();
         }
         assert!(matches!(p.made.get(), Some(None)));
+        // MERGE: it was counted as asked for while it was not made, and not once it is (by whichever saw it).
+        let started = Instant::now();
+        while p.asked.load(Ordering::Relaxed) != 2 && started.elapsed() < Duration::from_secs(10) {
+            std::thread::yield_now();
+        }
+        assert_eq!(p.asked.load(Ordering::Relaxed), 2);
+        // Asked for again once made: not counted.
+        assert!(ready(&p).is_none());
+        assert_eq!(p.asked.load(Ordering::Relaxed), 2);
+    }
+
+    /// MERGE: the count of pipelines asked for and not made goes up once per pipeline and back down once made,
+    /// whoever sees the end first (the worker, or the frame that waited for it).
+    #[test]
+    fn the_asked_count_goes_back_once_made() {
+        let p = Pending::new(Vec::new(), None);
+        note_asked(&p);
+        note_asked(&p);
+        assert_eq!(p.asked.load(Ordering::Relaxed), 1);
+        note_made(&p);
+        note_made(&p);
+        assert_eq!(p.asked.load(Ordering::Relaxed), 2);
+        // Made before any draw asked: never counted.
+        let q = Pending::new(Vec::new(), None);
+        note_made(&q);
+        note_asked(&q);
+        assert_eq!(q.asked.load(Ordering::Relaxed), 2);
     }
 
     #[test]

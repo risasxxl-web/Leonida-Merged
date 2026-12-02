@@ -94,14 +94,19 @@ time. `LM_NO_PREPARE=1` before `Play.cmd` leaves the step out (`LM_NO_WARM=1`: o
 
 The game's graphics programs are written for the console's chip. Your graphics driver has to build each
 combination the game draws with (a "pipeline") for your card before the game can draw with it. The line at the top
-of the picture shows while some are waiting to be built, and the number is how many. It is normal for a short
-while at every start (the saved ones are loaded then) and whenever you come to something the game has not drawn
-on your PC before. For places you have already been it means that the last session was not quit with Alt+F4, or
-that the driver's cache is full.
+of the picture shows while something the game is drawing is still being built, and the number is how many (since
+the third version of 2 December only those; before, it also counted the saved pipelines loaded in the background
+at every start and in every new area, with nothing missing on screen). It shows when you come to something the
+game has not drawn on your PC before, unless the preload below has made it already.
 
-"It should make all 88,000 before the start": the game creates that many while it loads and draws with a few
-thousand of them. Making all of them ahead is hours of the whole processor and several GB of files, and was never
-run by us, so `Play.cmd` makes the ones known to be drawn with.
+### All of them ahead, once: `Preload ALL shaders once (takes hours).cmd`
+
+The game knows about 88,600 pipelines; `Play.cmd` makes the ones earlier sessions drew with. This file makes every
+one of them, once, into your graphics driver's cache (`leonida warm` without `--used`, in rounds of 800, on a copy
+of the cache; the game's own cache is only read). Start the game once with `Play.cmd` first (that is when the
+game's list is written), quit with Alt+F4, then start it. Measured on the build PC's 24 threads: 800 in about 40 s,
+so about two hours for all; slower processors take longer. Low priority; it waits while the game runs; close it
+whenever you like and it goes on where it was. Run it again after a new graphics driver.
 
 **The first-start list** (`first-start-pipelines.txt`): the names of the 3,485 pipelines the game drew with on the
 PC this package is made on (Series X profile, the hours played there; names only, nothing of the game's own).
@@ -112,13 +117,14 @@ Series S profile uses is not known. `LM_NO_FIRST_LIST=1` before `Play.cmd` leave
 
 ## The F1 menu: what you choose there is kept now
 
-Most lines of the F1 menu take effect at the next start: the menu writes them to
-`%LOCALAPPDATA%\leonida-merged\leonida-settings.txt`, and the start script has to apply that file. Earlier
-downloads of this package never did, so nothing chosen in F1 was kept. `Play.cmd` now applies it at every start,
-over the settings file (`menu-settings.ps1`, taken from the original project's start script), and prints
-`Settings saved in the F1 menu are applied: ...`.
+Every change in the F1 menu is saved the moment it is made, to
+`%LOCALAPPDATA%\leonida-merged\leonida-settings.txt` (the menu's bottom line says SAVED). The original menu wrote
+that file only when `SAVE FOR NEXT START` was chosen, so a change followed by Esc or Alt+F4 was lost; and earlier
+downloads of this package never applied the file at all. `Play.cmd` applies it at every start, over the settings
+file (`menu-settings.ps1`, taken from the original project's start script), and prints
+`Settings saved in the F1 menu are applied: ...`. Lines marked LIVE act at once, the others from the next start.
 
-- In the menu choose `SAVE FOR NEXT START` (then quit with Alt+F4 and start again) or `SAVE AND RESTART NOW`.
+- `SAVE AND RESTART NOW` starts the game again with the changes.
 - `RESET ALL TO PLAY DEFAULTS` drops everything saved there. `LM_NO_MENU_FILE=1` before `Play.cmd` leaves the
   saved choices out for one start.
 - Not in this build: DLSS and DLSS frame generation (a choice of them is left off, and the window says so).

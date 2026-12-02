@@ -1,0 +1,300 @@
+diff --git a/d3d12/crates/leonida-gpu/src/host/menu.rs b/d3d12/crates/leonida-gpu/src/host/menu.rs
+index b8f63af..e162c58 100644
+--- a/d3d12/crates/leonida-gpu/src/host/menu.rs
++++ b/d3d12/crates/leonida-gpu/src/host/menu.rs
+@@ -147,7 +147,9 @@ fn fps_line() -> Option<String> {
+     };
+     // While host pipelines are still being made (minutes after a change of the translator or the driver):
+     // frames wait for them and things drawn with them are missing, so the player is told how many are left.
+-    Some(match crate::pipeline::making() {
++    // MERGE (2 Dec 2026): only those a draw asked for. Those started at their creation from the list of
++    // earlier runs are loaded in the background with nothing missing, and were counted here too.
++    Some(match crate::pipeline::asked_making() {
+         0 => line,
+         left => format!("{line}  SHADERS COMPILING: {left} LEFT"),
+     })
+@@ -291,6 +293,10 @@ pub(super) struct Menu {
+     values: Vec<String>,
+     /// The values at start.
+     started: Vec<String>,
++    /// MERGE (2 Dec 2026): the values the settings file holds now. Every change is written at once
++    /// ([`Menu::change`]); before, only SAVE wrote, and a change followed by Esc or Alt+F4 was lost
++    /// ("it doesnt save ANY settings i make in F1 ... everytime i alt F4 and reboot ... its not what i set").
++    saved: Vec<String>,
+     /// The line picked: an item, or an action after them.
+     at: usize,
+     note: String,
+@@ -306,7 +312,17 @@ impl Menu {
+         // Start the key thread now: F1 must be seen while the menu is closed.
+         let _ = keys();
+         let values: Vec<String> = ITEMS.iter().map(|i| get(i.var)).collect();
+-        Menu { started: values.clone(), values, at: 0, note: String::new(), changed: true, painted: None, buffers: None, failed: false }
++        Menu {
++            started: values.clone(),
++            saved: values.clone(),
++            values,
++            at: 0,
++            note: String::new(),
++            changed: true,
++            painted: None,
++            buffers: None,
++            failed: false,
++        }
+     }
+ 
+     fn open() -> bool {
+@@ -337,7 +353,7 @@ impl Menu {
+             out.push(String::new());
+         }
+         out.push(String::new());
+-        out.push(if self.note.is_empty() { "* = CHANGED: APPLIES AT THE NEXT START UNLESS LIVE".to_owned() } else { self.note.clone() });
++        out.push(if self.note.is_empty() { "CHANGES SAVE AT ONCE. * = FROM THE NEXT START".to_owned() } else { self.note.clone() });
+         out
+     }
+ 
+@@ -352,6 +368,10 @@ impl Menu {
+             self.apply_live(i);
+         }
+         self.note.clear();
++        // MERGE: kept at once, so that Esc, F1 or Alt+F4 after a change keeps it ([`Menu::saved`]).
++        if self.save() {
++            self.note = if live(item) { "SAVED. LIVE NOW" } else { "SAVED. APPLIES AT THE NEXT START" }.to_owned();
++        }
+     }
+ 
+     /// With a start that had frame generation on, its amount (and off) changes while running;
+@@ -413,7 +433,7 @@ impl Menu {
+             .filter(|(k, _)| k.starts_with("LEONIDA_"))
+             .collect();
+         for (i, item) in ITEMS.iter().enumerate() {
+-            if self.values[i] == self.started[i] {
++            if self.values[i] == self.saved[i] {
+                 continue;
+             }
+             kept.retain(|(k, _)| k != item.var);
+@@ -426,7 +446,8 @@ impl Menu {
+         match std::fs::write(&path, text) {
+             Ok(()) => {
+                 tracing::info!(path = %std::path::Path::new(&path).display(), "settings menu: saved");
+-                self.started = self.values.clone();
++                // MERGE: `started` stays as the run began, so the marks keep showing what applies at the next start.
++                self.saved = self.values.clone();
+                 self.note = "SAVED. APPLIES AT THE NEXT START".to_owned();
+                 true
+             }
+@@ -478,6 +499,8 @@ impl Menu {
+         if let Some(path) = std::env::var_os("LEONIDA_MENU_FILE") {
+             let _ = std::fs::remove_file(path);
+         }
++        // MERGE: the file is empty now; a change after this writes that change alone.
++        self.saved = self.values.clone();
+         self.note = "RESET. PLAY DEFAULTS AT THE NEXT START".to_owned();
+     }
+ 
+@@ -601,8 +624,9 @@ mod tests {
+ 
+     #[test]
+     fn every_line_fits_and_every_character_has_a_picture() {
+-        let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false };
++        let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), saved: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false };
+         menu.started = menu.values.clone();
++        menu.saved = menu.values.clone();
+         for at in 0..ITEMS.len() + ACTIONS.len() {
+             menu.at = at;
+             for line in menu.lines() {
+@@ -616,8 +640,9 @@ mod tests {
+ 
+     #[test]
+     fn values_cycle_both_ways() {
+-        let mut menu = Menu { values: ITEMS.iter().map(|i| i.values[0].0.to_owned()).collect(), started: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false };
++        let mut menu = Menu { values: ITEMS.iter().map(|i| i.values[0].0.to_owned()).collect(), started: Vec::new(), saved: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false };
+         menu.started = menu.values.clone();
++        menu.saved = menu.values.clone();
+         let n = ITEMS[0].values.len();
+         for _ in 0..n {
+             menu.change(0, 1);
+@@ -626,4 +651,56 @@ mod tests {
+         menu.change(0, -1);
+         assert_eq!(menu.values[0], ITEMS[0].values[n - 1].0);
+     }
++
++    /// MERGE (2 Dec 2026): a change is in the file at once, without SAVE; RESET starts the file over.
++    /// (Sets LEONIDA_MENU_FILE for the process: run with --test-threads=1.)
++    #[test]
++    fn a_change_is_kept_without_save() {
++        let dir = std::env::temp_dir().join(format!("leonida-menu-test-{}", std::process::id()));
++        std::fs::create_dir_all(&dir).unwrap();
++        let file = dir.join("leonida-settings.txt");
++        let _ = std::fs::remove_file(&file);
++        // SAFETY: tests of this module run on one thread (see above).
++        unsafe {
++            std::env::set_var("LEONIDA_MENU_FILE", &file);
++            std::env::remove_var("LEONIDA_THIN");
++            std::env::remove_var("LEONIDA_FULLSCREEN");
++        }
++        let lines = |file: &std::path::Path| -> Vec<String> {
++            std::fs::read_to_string(file).unwrap_or_default().lines().filter(|l| l.starts_with("LEONIDA_")).map(str::to_owned).collect()
++        };
++        let mut menu = Menu::new();
++        let thin = ITEMS.iter().position(|i| i.var == "LEONIDA_THIN").unwrap();
++        let full = ITEMS.iter().position(|i| i.var == "LEONIDA_FULLSCREEN").unwrap();
++        menu.change(thin, 1);
++        assert_eq!(lines(&file), ["LEONIDA_THIN=0"]);
++        assert_eq!(menu.note, "SAVED. APPLIES AT THE NEXT START");
++        menu.change(thin, 1);
++        assert_eq!(lines(&file), ["LEONIDA_THIN=1"]);
++        menu.change(full, 1);
++        assert_eq!(lines(&file), ["LEONIDA_THIN=1", "LEONIDA_FULLSCREEN=1"]);
++        // The marks still show what differs from the start of the run (the menu shows the rows around the one picked).
++        menu.at = thin;
++        assert!(menu.lines().iter().any(|l| l.contains("THIN") && l.ends_with('*')), "{:?}", menu.lines());
++        for line in menu.lines() {
++            assert!(line.len() <= COLUMNS as usize, "{line}");
++            for c in line.bytes() {
++                assert_ne!(glyph(c.to_ascii_uppercase()), glyph(b'#'), "{line}: {}", c as char);
++            }
++        }
++        menu.reset();
++        assert!(!file.exists());
++        menu.change(thin, 1);
++        assert_eq!(lines(&file), ["LEONIDA_THIN=0"]);
++        // A new run that starts with the file applied (as the launchers do) sees its values and keeps the file.
++        unsafe { std::env::set_var("LEONIDA_THIN", "0") };
++        let mut again = Menu::new();
++        again.change(full, 1);
++        assert_eq!(lines(&file), ["LEONIDA_THIN=0", "LEONIDA_FULLSCREEN=1"]);
++        unsafe {
++            std::env::remove_var("LEONIDA_MENU_FILE");
++            std::env::remove_var("LEONIDA_THIN");
++        }
++        let _ = std::fs::remove_dir_all(&dir);
++    }
+ }
+diff --git a/d3d12/crates/leonida-gpu/src/pipeline.rs b/d3d12/crates/leonida-gpu/src/pipeline.rs
+index 3729514..a63fe0b 100644
+--- a/d3d12/crates/leonida-gpu/src/pipeline.rs
++++ b/d3d12/crates/leonida-gpu/src/pipeline.rs
+@@ -838,6 +838,11 @@ pub(crate) fn making() -> u64 {
+     make::waiting()
+ }
+ 
++/// MERGE: of those, the ones a draw or dispatch asked for (`make::asked_waiting`): for the frame line.
++pub(crate) fn asked_making() -> u64 {
++    make::asked_waiting()
++}
++
+ /// Host pipelines created or loaded from the library since the start.
+ #[cfg(windows)]
+ pub(crate) fn made() -> u64 {
+diff --git a/d3d12/crates/leonida-gpu/src/pipeline/make.rs b/d3d12/crates/leonida-gpu/src/pipeline/make.rs
+index fac23da..576ccc1 100644
+--- a/d3d12/crates/leonida-gpu/src/pipeline/make.rs
++++ b/d3d12/crates/leonida-gpu/src/pipeline/make.rs
+@@ -51,6 +51,9 @@ pub(crate) struct Pending {
+     /// LOCAL: how long draws have waited for it so far, in microseconds
+     /// ([`wait_once`]).
+     waited_us: AtomicU64,
++    /// MERGE (2 Dec 2026): whether a draw asked for it before it was made ([`note_asked`]): 0 no, 1 yes
++    /// and counted in [`ASKED`], 2 made since.
++    asked: AtomicU8,
+     /// LOCAL (fxceless a35c557393): the formats its state declares (zeros
+     /// without a graphics state), and the same shaders and state for other
+     /// formats bound at a draw ([`for_formats`]): a chain, one link per set.
+@@ -184,6 +187,7 @@ impl Pending {
+             key: key.finalize().to_hex()[..32].to_owned(),
+             used: AtomicBool::new(false),
+             waited_us: AtomicU64::new(0),
++            asked: AtomicU8::new(0),
+         }
+     }
+ 
+@@ -323,6 +327,34 @@ pub(crate) fn waiting() -> u64 {
+     WAITING.load(Ordering::Relaxed)
+ }
+ 
++/// MERGE (2 Dec 2026): pipelines a draw or dispatch asked for that are not made yet: what the picture
++/// lacks or waits for. [`waiting`] counts too those started at their creation because an earlier run drew
++/// with them ([`early`]): hundreds at once at every start and in every newly loaded area, loaded from the
++/// pipeline library in the background with nothing missing on screen, and the frame line said
++/// "SHADERS COMPILING" for them (a player: why do I still see shaders compiling, they should compile before
++/// the game starts).
++static ASKED: AtomicU64 = AtomicU64::new(0);
++
++pub(crate) fn asked_waiting() -> u64 {
++    ASKED.load(Ordering::Relaxed)
++}
++
++/// A draw asked for `p`, which is not made yet: counted once. Counted before the state changes, so
++/// that [`note_made`] never takes away what was not added.
++fn note_asked(p: &Pending) {
++    ASKED.fetch_add(1, Ordering::Relaxed);
++    if p.asked.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Relaxed).is_err() {
++        ASKED.fetch_sub(1, Ordering::Relaxed);
++    }
++}
++
++/// `p` is made (or refused): no longer counted, whichever thread sees it first.
++fn note_made(p: &Pending) {
++    if p.asked.swap(2, Ordering::AcqRel) == 1 {
++        ASKED.fetch_sub(1, Ordering::Relaxed);
++    }
++}
++
+ /// Pipelines made again for the formats bound at a draw, since the start.
+ static VARIANTS: AtomicU64 = AtomicU64::new(0);
+ 
+@@ -405,8 +437,12 @@ pub(crate) fn ready(p: &Arc<Pending>) -> Option<&HostPipeline> {
+     // on the next launch, even if this run never got to use it.
+     note_use(p);
+     if p.made.get().is_none() {
++        note_asked(p);
+         start(p, REQUESTED);
+         wait(p, crate::frame::current());
++        if p.made.get().is_some() {
++            note_made(p);
++        }
+     }
+     p.made.get()?.as_ref()
+ }
+@@ -799,6 +835,7 @@ fn workers() -> bool {
+                     loop {
+                         let p = next(screens_only);
+                         p.make();
++                        note_made(&p);
+                         if p.was_slow.load(Ordering::Relaxed) {
+                             let mut queue = QUEUE.lock().unwrap_or_else(|e| e.into_inner());
+                             queue.slow_now -= 1;
+@@ -888,6 +925,33 @@ mod tests {
+             std::thread::yield_now();
+         }
+         assert!(matches!(p.made.get(), Some(None)));
++        // MERGE: it was counted as asked for while it was not made, and not once it is (by whichever saw it).
++        let started = Instant::now();
++        while p.asked.load(Ordering::Relaxed) != 2 && started.elapsed() < Duration::from_secs(10) {
++            std::thread::yield_now();
++        }
++        assert_eq!(p.asked.load(Ordering::Relaxed), 2);
++        // Asked for again once made: not counted.
++        assert!(ready(&p).is_none());
++        assert_eq!(p.asked.load(Ordering::Relaxed), 2);
++    }
++
++    /// MERGE: the count of pipelines asked for and not made goes up once per pipeline and back down once made,
++    /// whoever sees the end first (the worker, or the frame that waited for it).
++    #[test]
++    fn the_asked_count_goes_back_once_made() {
++        let p = Pending::new(Vec::new(), None);
++        note_asked(&p);
++        note_asked(&p);
++        assert_eq!(p.asked.load(Ordering::Relaxed), 1);
++        note_made(&p);
++        note_made(&p);
++        assert_eq!(p.asked.load(Ordering::Relaxed), 2);
++        // Made before any draw asked: never counted.
++        let q = Pending::new(Vec::new(), None);
++        note_made(&q);
++        note_asked(&q);
++        assert_eq!(q.asked.load(Ordering::Relaxed), 2);
+     }
+ 
+     #[test]
