@@ -174,6 +174,18 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
 - Tested on the build PC: the update into a copy of an older install (4 files replaced, the player's files kept),
   and PLAY through to the game with the Series X settings (closing and reopening two programs).
 
+## 2 December 2026, night: everything compiled before the game, in the game's own library (package)
+
+- `preload-all.ps1` filled the graphics driver's own cache from a copy of the cache folder. That cache belongs to
+  the exact program file: after an update of `leonida.exe` it was of no use, and the game compiled while playing
+  again (measured: 38 of 40 pipelines that compiled slowly in a session after an update had been made by the
+  preload). It now puts every pipeline into the game's own pipeline library (`host-pipelines.bin` in the cache
+  folder), which the game loads from without compiling and which stays valid across updates of this package
+  (a new graphics driver needs it again). Rounds of 8,000; progress inside a round is printed. About 9 GB.
+- The launcher's PLAY runs it before every start (seconds when everything is there), with its count in the
+  window and a PLAY NOW ANYWAY button; one preload at a time.
+- Not yet seen in a game session after a complete run when this was written.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)

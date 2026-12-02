@@ -6,9 +6,13 @@
 # on a computer is compiled while you play: the line "SHADERS COMPILING" and a stutter. This makes ALL of them,
 # with `leonida warm` (the same command as the getting-ready step, without --used), in rounds.
 #
-# - It works on a COPY of the cache (the cache folder's name + "-all"); the cache the game uses is only read.
-#   What the game gains is the graphics driver's own cache, which then holds every pipeline for this program:
-#   a first draw is then a fetch of milliseconds instead of a compile of up to 20 seconds.
+# - The pipelines go into the game's OWN pipeline library (host-pipelines.bin in the cache), which the game loads
+#   from at once, without compiling. It stays valid when this package is updated; a new graphics driver (or a
+#   change of the settings that shape the translated shaders) needs it done again. About 100 KB a pipeline: some
+#   9 GB for all of them.
+#   (Until 2 Dec 2026 evening it filled only the graphics driver's own cache, from a copy of the cache folder:
+#   that cache belongs to the exact program file, and an update of leonida.exe threw it all away. Measured: 38 of
+#   40 pipelines that compiled slowly in a session after an update had been made by that preload.)
 # - It needs the game to have been started once on this computer (that is when the game's list is written).
 # - It shows how many are made and how many are left, no time forecast (one taken from the rounds so far was
 #   far off). It runs at low priority: the computer stays usable.
@@ -18,7 +22,7 @@
 #
 # Started by "Preload ALL shaders once (takes hours).cmd" beside it (after _env.cmd, with LM_PACKAGE=1), or with
 # -Exe, -Cache and -Settings for a build kept elsewhere.
-param([string]$Exe = '', [string]$Cache = '', [string]$Settings = '', [int]$Round = 800, [int]$Jobs = 0, [int]$MinFreeGB = 15)
+param([string]$Exe = '', [string]$Cache = '', [string]$Settings = '', [int]$Round = 8000, [int]$Jobs = 0, [int]$MinFreeGB = 20)
 $ErrorActionPreference = 'Continue'
 if ($env:LM_PACKAGE -eq '1') {
     if (-not $Exe) { $Exe = $env:EXE }
@@ -37,11 +41,10 @@ if ($Settings) {
         if ($line -match '^\s*(LEONIDA_[A-Z0-9_]+)=(.*)$') { Set-Item -Path "env:$($Matches[1])" -Value $Matches[2] }
     }
 }
-$copy = "$Cache-all"
 $log = Join-Path (Split-Path -Parent $Cache) 'preload-all.log'
-$env:LEONIDA_CACHE_DIR = $copy
-# The copy's own pipeline library is not filled: only the driver's cache is wanted (a third less time).
-$env:LEONIDA_WARM_LIBRARY = '0'
+# The game's own cache, and its pipeline library filled (warm's store step, on unless LEONIDA_WARM_LIBRARY=0).
+$env:LEONIDA_CACHE_DIR = $Cache
+Remove-Item Env:LEONIDA_WARM_LIBRARY -ErrorAction SilentlyContinue
 
 function Say([string]$text) {
     $line = "$(Get-Date -Format 'dd MMM HH:mm:ss')  $text"
@@ -60,17 +63,7 @@ function Busy {
     return ''
 }
 function Refresh-Copy {
-    New-Item -ItemType Directory -Force -Path "$copy\pipelines" | Out-Null
-    if (-not (Test-Path -LiteralPath "$copy\pipelines\warm-done.txt")) {
-        # First time: the whole pipelines folder, with the record of what is made already.
-        & robocopy "$Cache\pipelines" "$copy\pipelines" /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
-    } else {
-        # Later: what the game knows now (it learns more as it is played); the copy keeps its own record.
-        foreach ($f in 'known-pipelines.bin', 'known-shaders.bin', 'static-samplers.txt', 'early-pipelines.txt') {
-            if (Test-Path -LiteralPath "$Cache\pipelines\$f") { Copy-Item -LiteralPath "$Cache\pipelines\$f" -Destination "$copy\pipelines\$f" -Force }
-        }
-    }
-    & robocopy "$Cache\shaders" "$copy\shaders" /E /R:1 /W:1 /NFL /NDL /NJH /NJS /NP | Out-Null
+    # (Works in the game's own cache now: nothing to copy.)
 }
 
 Write-Host ''
@@ -98,10 +91,14 @@ while ($true) {
     $p = Start-Process -FilePath $Exe -ArgumentList $warm -NoNewWindow -PassThru -RedirectStandardOutput $out -RedirectStandardError $err -WorkingDirectory $home_
     try { $p.PriorityClass = 'BelowNormal' } catch {}
     $cut = ''
+    $shown = ''
     while (-not $p.HasExited) {
         Start-Sleep -Seconds 2
         $cut = Busy
         if ($cut) { & taskkill /PID $p.Id /T /F 2>$null | Out-Null; break }
+        # Progress inside the round, as warm prints it ("1000 of 8000, 52 s"; the store: "... in the pipeline library").
+        $now = Get-Content -LiteralPath $out -Tail 3 -ErrorAction SilentlyContinue | Where-Object { $_ -match '^\d+ of \d+, \d+ s|pipelines known|pipeline library' } | Select-Object -Last 1
+        if ($now -and $now -ne $shown) { Write-Host "   $now"; $shown = $now }
     }
     $secs = [int]((Get-Date) - $t).TotalSeconds
     if ($cut) { Say "round stopped after $secs s ($cut); what was made stays made"; continue }

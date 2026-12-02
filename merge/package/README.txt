@@ -49,14 +49,16 @@ Stutter: what is made before the game starts
       middle of play; from the second start on they are made before the game starts. Not tested on a second
       PC, and how many of them the Series S profile uses is not known. LM_NO_FIRST_LIST=1 leaves it out.
 
-  ALL of them ahead, once: "Preload ALL shaders once (takes hours).cmd"
-    The game knows about 88,600 pipelines. Play.cmd makes the ones earlier sessions drew with; this file makes
-    every one of them, once, into your graphics driver's cache, so that nothing is left to compile when you
-    come somewhere new. Start the game once with Play.cmd first (that is when the game's list is written), quit
-    with Alt+F4, then start this file. It shows how many are made and how many are left (no time
-    forecast: rounds differ a lot in length). It runs at low priority, waits while the game runs, and can be closed
-    at any time: start it again and it goes on where it was. Run it again after a new graphics driver.
-    It works on a copy of the cache (the cache folder's name with "-all"); the game's own cache is only read.
+  ALL of them ahead: the launcher's PLAY does it, always
+    The game knows about 88,600 pipelines. Before each start the launcher makes sure every one of them is in
+    the game's own pipeline library (in the cache folder), so nothing is left to compile while you play.
+    When they are all there this takes seconds. The first time on a computer (after one first session, which
+    writes the game's list) and after a new graphics driver it takes long, with the count in the launcher's
+    window; "PLAY NOW ANYWAY" starts the game without waiting, and the next PLAY goes on where it stopped.
+    Updates of this package do not undo it. The library grows to about 9 GB.
+    (Until 2 Dec 2026 it filled only the graphics driver's own cache, which belongs to the exact program file:
+    every update of leonida.exe threw that away and the game compiled again while playing.)
+    "Preload ALL shaders once (takes hours).cmd" does the same without the launcher.
 
   The line "SHADERS COMPILING: ... LEFT" at the top of the picture
     The game's graphics programs are written for the console's chip. Your graphics driver has to build each
