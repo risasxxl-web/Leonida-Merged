@@ -1,0 +1,14 @@
+# Nothing from the game, and no built or downloaded binaries, is ever committed (see d3d12/docs/asset-policy.md).
+# d3d12/ keeps its own .gitignore; the rules here cover the rest.
+/target/
+*.exe
+*.dll
+*.pdb
+*.zip
+*.dmp
+*.rpf
+*.xvd
+*.xvc
+/merge/package/game-path.txt
+/merge/package/D3D12/
+/release/

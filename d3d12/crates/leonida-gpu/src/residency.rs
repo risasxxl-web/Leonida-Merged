@@ -185,11 +185,145 @@ fn next_pressure(was: bool, physical: u64, commit: u64) -> bool {
     }
 }
 
+// ---- Host memory relief (2 Dec 2026): brought over from the VIctory Neo tree's residency.rs, where it
+// has run since 29 Nov 2026. This build had none, and with the card sizes of a 24 GB card it left the PC 0.5-1.3 GB
+// free in both scenes measured on 1 Dec (35 GB private, 23.9 GB of it in memory), where the Neo build, which
+// empties its working set once the load lies still, kept 3.6-7.3 GB free.
+
+/// When the working set was last emptied ([`relieve`]; [`crate::host::coarse_ms`], 0: never),
+/// and how long to wait before the next time.
+static LAST_RELIEF_MS: AtomicU64 = AtomicU64::new(0);
+static RELIEF_WAIT_MS: AtomicU64 = AtomicU64::new(RELIEF_WAIT_FIRST_MS);
+const RELIEF_WAIT_FIRST_MS: u64 = 60_000;
+const RELIEF_WAIT_MOST_MS: u64 = 600_000;
+
+/// The free physical memory under which the process's working set is emptied, in bytes
+/// (`LEONIDA_HOST_RELIEF_MB`; 0: never). Unset: 3 GiB on a PC of 32 GiB or less, never on a
+/// larger one.
+///
+/// Most of what this process commits when a scene loads is written once and not looked at
+/// again. Measured with the Neo build on a PC of 32 GB (RTX 3090, 2026-11-29): the process went
+/// from 12 GB to 26-28 GB private within six seconds of the world loading and on to 32 GB, the
+/// PC was left with 0.4-0.9 GB free and frames of 100 ms and more came in most seconds. Emptied
+/// once, 40 s after the load, the working set came back to 11.2 GB and stayed there for the five
+/// minutes measured, the PC kept 7.1 GB free, and the frame went from 46-68 ms to a steady
+/// 43-45 ms. What is in use comes straight back from memory; what is not goes to the page file
+/// and stays there.
+fn relief_below() -> Option<u64> {
+    static BELOW: OnceLock<Option<u64>> = OnceLock::new();
+    *BELOW.get_or_init(|| match std::env::var("LEONIDA_HOST_RELIEF_MB").ok().and_then(|v| v.trim().parse::<u64>().ok()) {
+        Some(0) => None,
+        Some(mb) => Some(mb.saturating_mul(MIB)),
+        None => limited_host_ram().then_some(3 * GIB),
+    })
+}
+
+/// How long to wait after a relief at `now`, given the one before at `last` (0: none) and the
+/// wait that held then: a minute, doubled (ten minutes at most) each time the memory ran low
+/// again within three waits of the last relief, since then what is in use does not fit and
+/// emptying it again only costs the frames it takes to come back.
+fn next_relief_wait(last: u64, now: u64, wait: u64) -> u64 {
+    if last != 0 && now < last.saturating_add(wait.saturating_mul(3)) {
+        wait.saturating_mul(2).min(RELIEF_WAIT_MOST_MS)
+    } else {
+        RELIEF_WAIT_FIRST_MS
+    }
+}
+
+/// Free physical memory under which a relief does not wait for the commit to settle, and how
+/// long after the last relief it may come again then. Both are choices: at 1 GiB and 8 s the
+/// relief came four times in the 30 s of a scene's load on a PC with 22 GB free at the start
+/// (2026-11-29), and each time costs the call (0.7-1.8 s) and the faults that bring back what
+/// is in use.
+const RELIEF_CRITICAL: u64 = 512 * MIB;
+const RELIEF_CRITICAL_WAIT_MS: u64 = 20_000;
+/// The available commit when it was last noted ([`commit_rising`]), when that was, whether it
+/// had gone down by [`COMMIT_RISING`] or more since the note before: the process (or another)
+/// is still taking memory.
+static LAST_COMMIT: AtomicU64 = AtomicU64::new(u64::MAX);
+static COMMIT_AT_MS: AtomicU64 = AtomicU64::new(0);
+static COMMIT_ROSE: AtomicBool = AtomicBool::new(false);
+const COMMIT_RISING: u64 = 256 * MIB;
+
+/// Whether memory is still being committed: the available commit is noted about once a
+/// second (the callers of `refresh` may come more often than that), and compared with the
+/// note before.
+fn commit_rising(commit: u64, now: u64) -> bool {
+    let at = COMMIT_AT_MS.load(Ordering::Relaxed);
+    if (at != 0 && now < at.saturating_add(800)) || COMMIT_AT_MS.compare_exchange(at, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+        return COMMIT_ROSE.load(Ordering::Relaxed);
+    }
+    let was = LAST_COMMIT.swap(commit, Ordering::Relaxed);
+    let rose = was != u64::MAX && was.saturating_sub(commit) > COMMIT_RISING;
+    COMMIT_ROSE.store(rose, Ordering::Relaxed);
+    rose
+}
+
+/// Whether the working set is to be emptied now: the PC's free memory (`physical`) is under
+/// `below`, and either the commit has settled (`rising` false) and the wait since the last
+/// relief is over (`since_ms`; `None`: there was none), or the free memory is under
+/// [`RELIEF_CRITICAL`] and the last relief is [`RELIEF_CRITICAL_WAIT_MS`] back.
+///
+/// Why the commit must settle: a relief at the start of a scene's load is wasted. Measured
+/// 2026-11-29 (RTX 3090, 32 GB of which 9 GB were other programs'): fired at 2.9 GB free as the
+/// load began, the working set went from 17.7 to 2.4 GB and was back at 15.5 GB eight seconds
+/// later with the process still committing; for the minute the next relief had to wait, the
+/// PC had 75-560 MB free and frames of 0.5 and 1.4 s. The call itself stops every thread for
+/// about 1.7 s, so it should come once, when what was loaded lies still.
+fn relief_due(physical: u64, below: u64, rising: bool, since_ms: Option<u64>, wait: u64) -> bool {
+    if physical >= below {
+        return false;
+    }
+    if physical < RELIEF_CRITICAL.min(below) {
+        return since_ms.is_none_or(|since| since >= RELIEF_CRITICAL_WAIT_MS);
+    }
+    !rising && since_ms.is_none_or(|since| since >= wait)
+}
+
+/// The PC's memory free now, in bytes (0 if Windows does not say).
+pub(crate) fn physical_free() -> u64 {
+    memory_status().map_or(0, |s| s.ullAvailPhys)
+}
+
+/// Empties this process's working set if [`relief_due`] says so of the PC's free memory
+/// (`physical`) and its available commit (`commit`).
+fn relieve(physical: u64, commit: u64) {
+    let Some(below) = relief_below() else { return };
+    let now = crate::host::coarse_ms().max(1);
+    let rising = commit_rising(commit, now);
+    let (last, wait) = (LAST_RELIEF_MS.load(Ordering::Relaxed), RELIEF_WAIT_MS.load(Ordering::Relaxed));
+    if !relief_due(physical, below, rising, (last != 0).then(|| now.saturating_sub(last)), wait) {
+        return;
+    }
+    // (More than one thread may call `refresh`: only the one that moves the time on goes ahead.)
+    if LAST_RELIEF_MS.compare_exchange(last, now, Ordering::Relaxed, Ordering::Relaxed).is_err() {
+        return;
+    }
+    let next = next_relief_wait(last, now, wait);
+    RELIEF_WAIT_MS.store(next, Ordering::Relaxed);
+    let began = std::time::Instant::now();
+    // SAFETY: this process's own pseudo handle; the call takes pages out of the working set
+    // and frees or changes nothing.
+    let ok = unsafe {
+        windows_sys::Win32::System::ProcessStatus::K32EmptyWorkingSet(windows_sys::Win32::System::Threading::GetCurrentProcess())
+    } != 0;
+    tracing::info!(
+        ok,
+        physical_free_mib_before = physical >> 20,
+        physical_free_mib_after = physical_free() >> 20,
+        took_ms = began.elapsed().as_millis() as u64,
+        next_in_s = next / 1000,
+        commit_still_rising = rising,
+        "host memory relief: the working set was emptied, what is in use comes back by itself (LEONIDA_HOST_RELIEF_MB=0: never)"
+    );
+}
+
 /// Called by the once-per-second submission sweep. A failed sample keeps the last good state.
 pub(crate) fn refresh() {
     let Some(status) = memory_status() else { return };
     let (physical, commit) = (status.ullAvailPhys, status.ullAvailPageFile);
     HEADROOM.store(physical.min(commit), Ordering::Relaxed);
+    relieve(physical, commit);
     let was = pressured();
     let pressure = next_pressure(was, physical, commit);
     count(SAID_LOOKS);
@@ -274,6 +408,38 @@ mod tests {
             assert_eq!(has_upload_reserve(commit, false), lookahead);
             assert_eq!(has_growth_reserve(commit, false), growth);
         }
+    }
+
+    #[test]
+    fn relief_waits_a_minute_and_longer_when_it_did_not_last() {
+        // The first relief, and one long after the last: a minute.
+        assert_eq!(next_relief_wait(0, 5_000, RELIEF_WAIT_FIRST_MS), 60_000);
+        assert_eq!(next_relief_wait(10_000, 10_000 + 180_000, 60_000), 60_000);
+        // Low again within three waits: doubled, up to ten minutes.
+        assert_eq!(next_relief_wait(10_000, 10_000 + 61_000, 60_000), 120_000);
+        assert_eq!(next_relief_wait(10_000, 10_000 + 179_999, 60_000), 120_000);
+        assert_eq!(next_relief_wait(10_000, 10_000 + 400_000, 480_000), 600_000);
+        assert_eq!(next_relief_wait(10_000, 10_000 + 700_000, 600_000), 600_000);
+    }
+
+    #[test]
+    fn a_relief_waits_for_the_commit_to_settle_unless_memory_is_nearly_gone() {
+        const BELOW: u64 = 3 * GIB;
+        // Enough free memory: never.
+        assert!(!relief_due(4 * GIB, BELOW, false, None, 60_000));
+        // Low, the first time: only once the commit lies still.
+        assert!(!relief_due(2 * GIB, BELOW, true, None, 60_000));
+        assert!(relief_due(2 * GIB, BELOW, false, None, 60_000));
+        // Low again: after the wait, and still only with the commit settled.
+        assert!(!relief_due(2 * GIB, BELOW, false, Some(59_000), 60_000));
+        assert!(relief_due(2 * GIB, BELOW, false, Some(60_000), 60_000));
+        assert!(!relief_due(2 * GIB, BELOW, true, Some(600_000), 60_000));
+        // Nearly gone: at once whatever the commit does, and again twenty seconds on.
+        assert!(relief_due(GIB / 4, BELOW, true, None, 60_000));
+        assert!(!relief_due(GIB / 4, BELOW, true, Some(19_999), 60_000));
+        assert!(relief_due(GIB / 4, BELOW, true, Some(20_000), 60_000));
+        // Above a threshold set lower than the critical one: never.
+        assert!(!relief_due(GIB / 4, GIB / 8, false, None, 60_000));
     }
 
     #[test]

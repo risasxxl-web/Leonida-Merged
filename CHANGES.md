@@ -1,0 +1,34 @@
+# Changes made to the original source
+
+This repository carries a modified copy of Leonida's Direct3D 12 runtime (the `d3d12` folder of the Leonida
+source as downloaded on 1 December 2026, GPL-3.0-or-later). This file is the notice of modification that
+section 5 of the GPL asks for.
+
+## 2 December 2026
+
+**Changed file:** `d3d12/crates/leonida-gpu/src/residency.rs` (the exact change is
+`merge/patches/merge-01-host-relief.patch`).
+
+**What it does:** host memory relief. When the PC's free memory falls under a threshold (3 GiB by default on a PC
+of 32 GiB or less, never on a larger one; `LEONIDA_HOST_RELIEF_MB` sets it in megabytes, `0` turns it off), the
+runtime empties its own working set once the scene's load has settled. What is in use comes straight back from
+memory; what was written once and never read again goes to the page file and stays there.
+
+**Why:** with the card settings of a 24 GB card, the original build left a 32 GB PC with about 1 GB of free memory
+and spent three quarters of a run "under memory pressure", which throttles its own texture work. The numbers
+are in `merge/MEASUREMENTS.md`.
+
+**Where it comes from:** the same step has run since 29 November 2026 in a VIctory-Neo-based tree
+(https://github.com/risasxxl-web/VIctory-RT is that line of work); it is brought over unchanged apart from the
+setting's name. Its two unit tests came with it.
+
+## Added files (not part of the original source)
+
+- `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)
+- `merge/patches/`: the change above as a patch against the original file
+- `merge/package/`: what the download package holds beside `leonida.exe`: launchers, two settings files, the
+  original project's `get-d3d12.ps1` (unchanged)
+- `merge/MEASUREMENTS.md`: what was measured, and how
+- `merge/tools/RunFps.py`: reads the frame-rate lines out of a run's log
+
+Nothing else in `d3d12/` was changed, added or removed.

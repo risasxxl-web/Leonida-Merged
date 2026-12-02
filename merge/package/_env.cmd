@@ -1,0 +1,44 @@
+@echo off
+rem Shared by the .cmd files in this folder (do not start it by itself). It finds leonida.exe and the game, reads the
+rem settings file into the environment (leonida.exe takes every setting as a LEONIDA_* environment variable) and
+rem names the folders for saves and for the shader cache.
+rem   The game:      the first line of game-path.txt in this folder (the full path of the game's .exe),
+rem                  or the .exe dragged onto the .cmd file, or given as its first argument.
+rem   The settings:  settings-seriesx-1440p-24gb-card.txt, or the file named in LM_SETTINGS before starting.
+rem   Saves, cache:  %LOCALAPPDATA%\leonida-merged, or the folder named in LM_HOME before starting.
+set "HERE=%~dp0"
+set "EXE=%HERE%leonida.exe"
+if not exist "%EXE%" goto :noexe
+set "GAME=%~1"
+if not defined GAME if exist "%HERE%game-path.txt" set /p GAME=<"%HERE%game-path.txt"
+if not defined GAME goto :nogame
+set "GAME=%GAME:"=%"
+if not exist "%GAME%" goto :nogame
+if not defined LM_SETTINGS set "LM_SETTINGS=%HERE%settings-seriesx-1440p-24gb-card.txt"
+if not exist "%LM_SETTINGS%" goto :nosettings
+for /f "usebackq eol=# tokens=1* delims==" %%A in ("%LM_SETTINGS%") do set "%%A=%%B"
+if not defined LM_HOME set "LM_HOME=%LOCALAPPDATA%\leonida-merged"
+if not exist "%LM_HOME%\data" mkdir "%LM_HOME%\data"
+if not exist "%LM_HOME%\cache" mkdir "%LM_HOME%\cache"
+set "LEONIDA_DATA_DIR=%LM_HOME%\data"
+set "LEONIDA_CACHE_DIR=%LM_HOME%\cache"
+set "LEONIDA_MENU_FILE=%LM_HOME%\leonida-settings.txt"
+rem Windows 10 needs Microsoft's newer Direct3D 12 runtime in a D3D12 folder beside leonida.exe (Windows 11 does not).
+set "WINBUILD=0"
+for /f "tokens=2 delims=[]" %%a in ('ver') do for /f "tokens=4 delims=. " %%b in ("%%a") do set "WINBUILD=%%b"
+if %WINBUILD% GEQ 22000 exit /b 0
+if exist "%HERE%D3D12\D3D12Core.dll" exit /b 0
+echo This is Windows 10 and Microsoft's Direct3D 12 runtime is not here yet.
+echo Start "Get D3D12 (Windows 10 only).cmd" in this folder once, then try again.
+exit /b 1
+:noexe
+echo leonida.exe is not in this folder: %HERE%
+exit /b 1
+:nogame
+echo The game was not found.
+echo Put the full path of the game's .exe on the first line of game-path.txt in this folder
+echo (see game-path.example.txt), or drag the game's .exe onto this file.
+exit /b 1
+:nosettings
+echo The settings file was not found: %LM_SETTINGS%
+exit /b 1
