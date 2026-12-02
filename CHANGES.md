@@ -37,6 +37,10 @@ setting's name. Its two unit tests came with it.
   in that folder. Before, a folder was taken for the `.exe` and the folder above it for the game's folder (the
   cause of the report above).
 - The guide names the Visual C++ runtime the program needs.
+- **Saves:** the launchers no longer put saves in a folder of their own (`%LOCALAPPDATA%\leonida-merged\data`),
+  where a player's existing saves were not found. They use the folder named in `saves-path.txt`, else the
+  runtime's standard place (`%LOCALAPPDATA%\leonida\data`, as the original build), else the package's earlier
+  folder when only that one holds saves; and they print which. A user reported it.
 
 ## Added files (not part of the original source)
 

@@ -55,8 +55,23 @@ A graphics card with less than 24 GB: read [Which settings file](#which-settings
 6. After that first session, with the game closed, start `Warm up (after playing a new area).cmd`. Later sessions
    are smooth in the places you have been.
 
-Saves, the runtime's own settings and the cache (about 2 GB) live in `%LOCALAPPDATA%\leonida-merged`, apart from
-any other build you have. `F1` opens the runtime's menu, `F3` its numbers panel.
+`F1` opens the runtime's menu, `F3` its numbers panel.
+
+## Your saves
+
+The launchers use the saves you already have, where they are, and say at each start which folder that is. The
+order:
+
+1. the folder named on the first line of `saves-path.txt` beside `Play.cmd`, if you make that file (see
+   `saves-path.example.txt`). Use it when your saves are somewhere else, for example with another build that
+   keeps its own folder: name that build's data folder (the folder that holds one folder per game, with `saves`
+   inside it; pointing at one of those two works too);
+2. `%LOCALAPPDATA%\leonida\data`, the runtime's standard place, where the original build keeps saves;
+3. `%LOCALAPPDATA%\leonida-merged\data`, only if you played with an earlier download of this package (it kept
+   saves there) and the standard place has none.
+
+Nothing is copied or moved, so the same saves show up in the original build. The shader cache (about 2 GB) stays
+apart, in `%LOCALAPPDATA%\leonida-merged\cache`.
 
 ## Which settings file
 

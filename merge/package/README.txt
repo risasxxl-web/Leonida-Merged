@@ -38,13 +38,25 @@ Which settings file
   card reads the rest over the bus, which is slow; too much on a small card and it runs out.
   The LEONIDA_MENU_CONSOLE line of the file in use (series-x or series-s) is the console profile Play.cmd starts.
 
+Your saves
+  The launchers use the saves you already have and say at each start which folder that is
+  ("Saves are read from and written to: ..."). The order:
+    1. the folder named on the first line of saves-path.txt in this folder, if you make that file
+       (see saves-path.example.txt). Use it when your saves are somewhere else, for example with another
+       build that keeps its own folder: name that build's data folder (the folder that holds one folder per
+       game, with "saves" inside it; pointing at one of those two works too).
+    2. %LOCALAPPDATA%\leonida\data, the runtime's standard place, where the original build keeps saves.
+    3. %LOCALAPPDATA%\leonida-merged\data, only if you played with an earlier download of this package
+       (it kept saves there) and the standard place has none.
+  Nothing is copied or moved: the folder is used where it is, so the same saves show up in the original build.
+  The shader cache stays apart, in %LOCALAPPDATA%\leonida-merged\cache.
+
 Things to know
   - No file here uses DLSS or frame generation. All ask for full screen (LEONIDA_FULLSCREEN=0 for a window).
     The Series X files draw 2560x1440; for another screen change LEONIDA_OUTPUT.
   - A laptop with two graphics chips: add a line LEONIDA_ADAPTER=NVIDIA (any part of the card's name) to the
     settings file in use, so the runtime does not start on the built-in chip.
   - F1 opens the runtime's own menu, F3 its numbers panel.
-  - Saves and settings are kept in %LOCALAPPDATA%\leonida-merged\data, apart from any other build you have.
   - Close animated wallpapers and desktop pets before playing: on the test PC they took about a quarter of the card.
   - LEONIDA_HOST_RELIEF_MB=0 in the settings file turns the memory step off; a number sets its threshold in MB.
   - LEONIDA_WINDOWS_BAR_MB is 0 here and was never run on the test PC. Leave it at 0 unless you know your PC.
