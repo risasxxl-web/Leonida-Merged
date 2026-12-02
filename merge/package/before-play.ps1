@@ -99,6 +99,14 @@ if (-not $files.Count) {
     # and its menus came out the size of the picture. LM_NO_SETTINGS_MAKE=1 leaves it out.
     $games = @(Get-ChildItem -LiteralPath $data -Directory -ErrorAction SilentlyContinue | Where-Object {
             (Test-Path -LiteralPath (Join-Path $_.FullName 'storage')) -or (Test-Path -LiteralPath (Join-Path $_.FullName 'saves')) })
+    # The very first start on a PC: the game has no folder here yet. The runtime names it after the title's ID
+    # (its window prints "title 7952987A, storage ...\7952987A/storage"; LM_TITLE_ID names another), so it is
+    # made now and the file put in, and the menus are right from the first start (before, the player had to quit
+    # with Alt+F4 and start again).
+    if (-not $games.Count -and $env:LM_NO_SETTINGS_MAKE -ne '1') {
+        $id = if ($env:LM_TITLE_ID -match '^[0-9A-Fa-f]{8}$') { $env:LM_TITLE_ID } else { '7952987A' }
+        try { $games = @(New-Item -ItemType Directory -Force -Path (Join-Path $data "$id\storage")) | ForEach-Object { $_.Parent } } catch { $games = @() }
+    }
     if ($env:LM_NO_SETTINGS_MAKE -eq '1' -or -not $games.Count) {
         Write-Host ''
         Write-Host 'MENU SIZE: the game has no settings file on this computer yet, so in THIS session its menus can be too big.'

@@ -144,6 +144,21 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
 - Package: `menu-settings.ps1` drops a saved STRETCH with the Series X profile and says so. `preload-all.ps1`
   no longer prints a time forecast (one taken from the rounds so far was far off); it shows how many are left.
 
+## 2 December 2026, late (package only; `leonida.exe` as in `v2026.12.02.11`)
+
+- **Crash when switching to Series S in F1:** the Series X settings files set `LEONIDA_OUTPUT=2560x1440`, which
+  patches the title's output modes and the memory it reserves for the Series X picture. With the Series S profile
+  the title then stops at one of its own checks while starting (int3 at image+0x2219650, "Game Init"), at every
+  start, until the F1 file is changed. `menu-settings.ps1` now leaves `LEONIDA_OUTPUT` (and `LEONIDA_OUTPUT_1440`)
+  out with the Series S profile and says so. Reproduced on the build PC (crash about 20 s after the first screen),
+  and with the change the same start ran into the world at 1920x1080.
+- **Very first start:** where the game has no folder in the saves folder yet, `before-play.ps1` makes it (the
+  title's ID, 7952987A; `LM_TITLE_ID` names another) and puts the small settings file with the menu size in it,
+  instead of telling the player to quit and start again.
+- Not established: what makes players' menus too big. On the build PC one of the game's first menu screens looked
+  the same with the menu size in its settings file at 2560x1440 and at 3840x2160, and the same again with the
+  program made DPI-aware (that change was not kept).
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)

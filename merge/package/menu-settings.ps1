@@ -66,6 +66,18 @@ if ((Now 'LEONIDA_FSR_FRAMEGEN') -eq '1') {
         if (-not (Now 'LEONIDA_TEXTURE_ROOM_PERCENT')) { $set['LEONIDA_TEXTURE_ROOM_PERCENT'] = '80' }
     }
 }
+if ($console -eq 'series-s') {
+    # (2 Dec 2026, measured) LEONIDA_OUTPUT (the Series X settings files' 2560x1440) patches the title's output mode
+    # table and the memory it reserves for the Series X picture. With the Series S profile the title stops at one
+    # of its own checks while it starts (int3 at image+0x2219650, "Game Init"): a player switched CONSOLE to SERIES S
+    # in F1 and every start crashed. Without it the same start ran into the world. Left out with Series S.
+    foreach ($k in 'LEONIDA_OUTPUT', 'LEONIDA_OUTPUT_1440') {
+        if (Now $k) {
+            Drop $k
+            Say "F1 menu: $k is for the Series X profile; with Series S it is left out (the game stops at start with it)."
+        }
+    }
+}
 if ($console -eq 'series-x') {
     # (2 Dec 2026) The original script turns this on as an experimental path ("the world is not lit on this path
     # yet"); with ray tracing on as well the game stayed on its loading picture. Left off here; the F1 menu of
