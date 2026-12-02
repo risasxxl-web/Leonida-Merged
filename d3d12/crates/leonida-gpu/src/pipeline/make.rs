@@ -391,7 +391,13 @@ fn variant<'a>(p: &'a Arc<Pending>, g: &GraphicsState, bound: &TargetFormats) ->
                 so_far,
                 "a pipeline is made again for the render target formats bound at its draw (LEONIDA_TARGET_VARIANTS=0: the draw goes out with the title's pipeline)"
             );
-            Arc::new(Pending::new(p.shaders.clone(), Some(Box::new(g.with_formats(bound)))))
+            let made = Arc::new(Pending::new(p.shaders.clone(), Some(Box::new(g.with_formats(bound)))));
+            // Written down like the title's own pipelines, so that `leonida warm` makes it into the
+            // pipeline library before the next run: it is not created by the title, so the list of
+            // the title's pipelines never had it, and it was compiled at its draw in every run
+            // (a player, 2 Dec 2026: stop compiling while the game is running).
+            super::known::note(made.key(), &made.shaders, made.graphics.as_deref());
+            made
         });
         if next.formats == *bound {
             return next;

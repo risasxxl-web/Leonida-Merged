@@ -159,6 +159,135 @@ fn output_patches(width: u32, height: u32) -> Vec<OwnedPatch> {
     ]
 }
 
+/// Leonida: environment variable for the title's interface on a plane of its own, `WIDTHxHEIGHT`, with an output
+/// below 4K ([`OUTPUT_ENV`]). The title lays its interface out one to one on a 3840x2160 canvas: drawn into a
+/// 2560x1440 picture it is half again too large and runs off the screen (a player, 2 Dec 2026: "the UI is still
+/// oversized"; Series S, whose interface has a plane of its own, was right). With this the title draws it on a
+/// 3840x2160 plane of its own, which the present scales over the scene (`leonida_gpu::compose`, as on Series S),
+/// while the scene stays at the output size. On by default with an output below 4K; `LEONIDA_UI_PLANE=0` turns it
+/// off, another size of the title's (`1920x1080`) makes the plane that size.
+///
+/// Ported from SlaktarnVI (github.com/Slaktarn700/SlaktarnVI, GPL-3.0-or-later,
+/// `crates/victory-loader/src/resolution.rs`, `VICTORY_UI_PLANE`: "the HUD at its 4K size below 4K", by
+/// Timmybread22), its places and bytes checked here against the 1.0.2.1 executable.
+pub(crate) const UI_PLANE_ENV: &str = "LEONIDA_UI_PLANE";
+
+/// The interface plane's size, if there is to be one with an output of `output`: none at 4K (the title's own
+/// size: its interface fits) or with `LEONIDA_UI_PLANE=0`.
+fn ui_plane(asked: Option<&str>, output: (u32, u32)) -> Option<(u32, u32)> {
+    if output == (3840, 2160) {
+        return None;
+    }
+    match asked.map(str::trim) {
+        None | Some("" | "1") => Some((3840, 2160)),
+        Some("0") => None,
+        Some(text) => {
+            let size = parse_output(text).filter(|s| UI_PLANE_SIZES.contains(s));
+            if size.is_none() {
+                tracing::warn!(text, "{UI_PLANE_ENV} wants one of the title's sizes, such as 3840x2160, or 0: 3840x2160 it is");
+            }
+            Some(size.unwrap_or((3840, 2160)))
+        }
+    }
+}
+
+/// The sizes the title has an output mode for (its own table at [`OUTPUT_ROW`] and before it).
+const UI_PLANE_SIZES: [(u32, u32); 5] = [(1280, 720), (1664, 936), (1920, 1080), (2560, 1440), (3840, 2160)];
+
+/// The live settings' defaults, rva 0x5b37a20 (called while the settings are built, before the device is made):
+/// `mov rax, 1080 << 32 | 1920 ; mov [rcx+204h], rax ; ret`. The interface plane's switch (`video/uiOverlay`,
+/// [rcx+1e8h]) and size (`video/uiResolution`, [rcx+1ech]) are among the settings; the device takes its copy of
+/// them (rva 0xa9438ec..0xa9438f4) from there, and the interface's size (rva 0x92d7924) from the plane when the
+/// switch is on.
+const SETTINGS_DEFAULTS: usize = 0x5b37a20;
+const SETTINGS_DEFAULTS_BYTES: [u8; 18] =
+    [0x48, 0xB8, 0x80, 0x07, 0, 0, 0x38, 0x04, 0, 0, 0x48, 0x89, 0x81, 0x04, 0x02, 0, 0, 0xC3];
+/// After the scanout buffers are made in their reservation ([`SCANOUT_RESERVATION`]): `cmp rax, 1FFFFFh ; jbe +1`
+/// before an `int3`, which stops the title when 2 MiB or more of the reservation is left over.
+const SCANOUT_LEFT_CHECK: usize = 0x247af25;
+
+/// The bytes of a plane of `width` x `height` four-byte texels, in whole 64 KiB pages.
+fn plane_bytes(width: u32, height: u32) -> u64 {
+    (u64::from(width) * u64::from(height) * 4).div_ceil(0x10000) * 0x10000
+}
+
+/// The scanout reservation for two buffers of `output` and two interface planes of `plane`, 16 MiB to spare, in
+/// 16 MiB steps, never below the title's own 64 MiB (SlaktarnVI's `pool_size`).
+fn scanout_pool_with_plane(output: (u32, u32), plane: (u32, u32)) -> u32 {
+    let need = 2 * plane_bytes(output.0, output.1) + 2 * plane_bytes(plane.0, plane.1) + (16 << 20);
+    (need.div_ceil(16 << 20) * (16 << 20)).max(64 << 20) as u32
+}
+
+/// The code the settings' defaults jump to: the title's own store, then the plane's size and its switch on.
+fn defaults_stub(plane: (u32, u32)) -> Vec<u8> {
+    let mut c = SETTINGS_DEFAULTS_BYTES[..17].to_vec();
+    c.extend([0x48, 0xB8]); // mov rax, height << 32 | width
+    c.extend((u64::from(plane.1) << 32 | u64::from(plane.0)).to_le_bytes());
+    c.extend([0x48, 0x89, 0x81, 0xEC, 0x01, 0, 0]); // mov [rcx+1ech], rax
+    c.extend([0xC6, 0x81, 0xE8, 0x01, 0, 0, 0x01]); // mov byte [rcx+1e8h], 1
+    c.push(0xC3); // ret
+    c
+}
+
+/// What goes at [`SETTINGS_DEFAULTS`]: `mov rax, stub ; jmp rax`, the rest `int3`.
+fn defaults_jump(stub: u64) -> Vec<u8> {
+    let mut c = vec![0x48, 0xB8];
+    c.extend(stub.to_le_bytes());
+    c.extend([0xFF, 0xE0]);
+    c.resize(SETTINGS_DEFAULTS_BYTES.len(), 0xCC);
+    c
+}
+
+/// A page of our own, read and run only, holding `code`; kept for the run.
+fn code_page(code: &[u8]) -> Option<u64> {
+    use windows_sys::Win32::System::Memory::{MEM_COMMIT, MEM_RESERVE, PAGE_EXECUTE_READ, PAGE_READWRITE, VirtualAlloc};
+    if code.len() > 0x1000 {
+        return None;
+    }
+    // SAFETY: a fresh page of our own, written, then made read-and-run before anything runs it.
+    unsafe {
+        let page = VirtualAlloc(std::ptr::null(), 0x1000, MEM_COMMIT | MEM_RESERVE, PAGE_READWRITE);
+        if page.is_null() {
+            return None;
+        }
+        std::ptr::copy_nonoverlapping(code.as_ptr(), page.cast::<u8>(), code.len());
+        let mut old = 0;
+        if VirtualProtect(page, 0x1000, PAGE_EXECUTE_READ, &mut old) == 0 {
+            return None;
+        }
+        FlushInstructionCache(GetCurrentProcess(), page, 0x1000);
+        Some(page as u64)
+    }
+}
+
+/// The patches for an output of `width` x `height` with the interface on a plane of `plane`: the mode row, a
+/// scanout reservation that holds the planes too (its left-over check jumped over), and the settings' defaults
+/// sent to `stub` ([`defaults_stub`]). Not the Settings screen's viewport of [`output_patches`]: that screen is
+/// interface, drawn on the plane, whose size the pair it reads holds.
+fn ui_plane_patches(width: u32, height: u32, plane: (u32, u32), stub: u64) -> Vec<OwnedPatch> {
+    let reservation = |bytes: u32| [&[0xB9][..], &bytes.to_le_bytes()].concat();
+    let mut patches = output_patches(width, height);
+    patches.retain(|p| p.rva != SETTINGS_VIEWPORT);
+    for p in &mut patches {
+        if p.rva == SCANOUT_RESERVATION {
+            p.new = reservation(scanout_pool_with_plane((width, height), plane));
+        }
+    }
+    patches.push(OwnedPatch {
+        what: "interface plane: the scanout reservation's left-over check",
+        rva: SCANOUT_LEFT_CHECK,
+        expect: vec![0x48, 0x3D, 0xFF, 0xFF, 0x1F, 0x00, 0x76, 0x01],
+        new: vec![0x48, 0x3D, 0xFF, 0xFF, 0x1F, 0x00, 0xEB, 0x01],
+    });
+    patches.push(OwnedPatch {
+        what: "interface plane: the settings' defaults switch it on",
+        rva: SETTINGS_DEFAULTS,
+        expect: SETTINGS_DEFAULTS_BYTES.to_vec(),
+        new: defaults_jump(stub),
+    });
+    patches
+}
+
 /// A patch whose bytes are computed at load time.
 struct OwnedPatch {
     what: &'static str,
@@ -404,8 +533,25 @@ pub(crate) unsafe fn resolution_levers(base: usize, hash: &blake3::Hash) -> usiz
             Some((3840, 2160)) => {}
             Some((width, height)) => {
                 tracing::warn!(width, height, "{OUTPUT_ENV}: experimental, the title's largest output mode is changed");
+                let asked = std::env::var(UI_PLANE_ENV).ok();
+                let plane = ui_plane(asked.as_deref(), (width, height));
+                // The interface on a plane of its own, if its places are all the expected ones; else as before.
+                let with_plane = plane.and_then(|plane| Some((plane, code_page(&defaults_stub(plane))?)));
                 // SAFETY: forwarded from this function's contract.
-                applied += unsafe { apply_all(base, &output_patches(width, height)) };
+                let done = with_plane.map_or(0, |(plane, stub)| unsafe {
+                    apply_all(base, &ui_plane_patches(width, height, plane, stub))
+                });
+                if done > 0 {
+                    let (pw, ph) = with_plane.map(|(p, _)| p).unwrap_or_default();
+                    tracing::info!(width, height, plane = %format!("{pw}x{ph}"), "the interface is drawn on a plane of its own, scaled over the scene ({UI_PLANE_ENV}=0: in the scene, too large)");
+                    applied += done;
+                } else {
+                    if plane.is_some() {
+                        tracing::warn!("no interface plane (its places are not the expected ones): the interface is drawn in the scene, too large");
+                    }
+                    // SAFETY: forwarded from this function's contract.
+                    applied += unsafe { apply_all(base, &output_patches(width, height)) };
+                }
             }
             None => tracing::warn!(text, "{OUTPUT_ENV} wants WIDTHxHEIGHT, even, from 1280x720 to 7680x4320"),
         }
@@ -547,6 +693,45 @@ pub(crate) unsafe fn apply(base: usize, p: &Patch<'_>) -> bool {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn the_interface_plane_is_asked_for_below_4k_only() {
+        assert_eq!(ui_plane(None, (2560, 1440)), Some((3840, 2160)));
+        assert_eq!(ui_plane(Some("1"), (2560, 1440)), Some((3840, 2160)));
+        assert_eq!(ui_plane(Some(" 0 "), (2560, 1440)), None);
+        assert_eq!(ui_plane(None, (3840, 2160)), None, "at 4K the interface fits");
+        assert_eq!(ui_plane(Some("1920x1080"), (1920, 1080)), Some((1920, 1080)));
+        assert_eq!(ui_plane(Some("1000x1000"), (2560, 1440)), Some((3840, 2160)));
+    }
+
+    #[test]
+    fn the_interface_plane_codes() {
+        // The defaults are the title's: 1920x1080 stored at +204h, then ret.
+        assert_eq!(SETTINGS_DEFAULTS_BYTES[2..10], (1080u64 << 32 | 1920).to_le_bytes());
+        let stub = defaults_stub((3840, 2160));
+        assert_eq!(stub[..17], SETTINGS_DEFAULTS_BYTES[..17], "the title's own store first");
+        assert_eq!(stub[17..19], [0x48, 0xB8]);
+        assert_eq!(stub[19..27], (2160u64 << 32 | 3840).to_le_bytes());
+        assert_eq!(stub[27..34], [0x48, 0x89, 0x81, 0xEC, 0x01, 0, 0]);
+        assert_eq!(stub[34..41], [0xC6, 0x81, 0xE8, 0x01, 0, 0, 0x01]);
+        assert_eq!(stub[41..], [0xC3]);
+        let jump = defaults_jump(0x1122_3344_5566_7788);
+        assert_eq!(jump.len(), SETTINGS_DEFAULTS_BYTES.len());
+        assert_eq!(jump[..2], [0x48, 0xB8]);
+        assert_eq!(jump[2..10], 0x1122_3344_5566_7788u64.to_le_bytes());
+        assert_eq!(jump[10..12], [0xFF, 0xE0], "jmp rax");
+        assert!(jump[12..].iter().all(|&b| b == 0xCC));
+        // 1440p scene, 4K interface: 2 x 14.06 MiB + 2 x 31.69 MiB + 16 MiB -> 112 MiB.
+        assert_eq!(scanout_pool_with_plane((2560, 1440), (3840, 2160)), 112 << 20);
+        assert_eq!(scanout_pool_with_plane((1280, 720), (1280, 720)), 64 << 20);
+        let patches = ui_plane_patches(2560, 1440, (3840, 2160), 0x1000);
+        assert!(patches.iter().all(|p| p.rva != SETTINGS_VIEWPORT), "the Settings screen is on the plane");
+        assert!(patches.iter().all(|p| p.new.len() == p.expect.len()));
+        let reservation = patches.iter().find(|p| p.rva == SCANOUT_RESERVATION).unwrap();
+        assert_eq!(reservation.expect, [0xB9, 0, 0, 0, 0x04], "the title's own 64 MiB");
+        assert_eq!(reservation.new[1..], (112u32 << 20).to_le_bytes());
+        assert_eq!(patches.len(), 4);
+    }
 
     #[test]
     fn the_watchdog_is_quieted_unless_told_not_to() {

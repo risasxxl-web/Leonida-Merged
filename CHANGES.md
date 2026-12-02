@@ -197,6 +197,28 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
   updates now" under the version checks at once. Seen on the build PC: the button appeared for an install marked
   one version older.
 
+## 2 December 2026, night: menus the right size on Series X at 1440p; nothing compiled in the game (a new `leonida.exe`)
+
+**Changed files:** `d3d12/crates/leonida-loader/src/hooks.rs` and `d3d12/crates/leonida-gpu/src/pipeline/make.rs`
+(the exact change is `merge/patches/merge-03-interface-plane-and-variants.patch`).
+
+- **Menus and HUD the right size at 1440p (Series X).** The game lays its interface out for a 3840x2160 screen; drawn
+  into a 2560x1440 picture it came out half again too large. The game has a separate interface layer of its own (the
+  one the Series S profile uses, which is why that profile was right). With an output below 4K the runtime now turns
+  that layer on at 3840x2160 and the present shrinks it over the picture; the picture itself stays at 2560x1440.
+  `LEONIDA_UI_PLANE=0` turns it off. Ported from SlaktarnVI (https://github.com/Slaktarn700/SlaktarnVI,
+  GPL-3.0-or-later, `VICTORY_UI_PLANE`, "the HUD at its 4K size below 4K", by Timmybread22); every changed byte is
+  checked against the 1.0.2.1 executable before it is written. Seen in the game on the build PC: the game's size
+  values read 3840x2160 for the interface and 2560x1440 for the picture; pause menu and Settings screen fit the
+  screen.
+- **Pipelines made for another screen format are prepared too.** The runtime makes some pipelines again for the
+  screen formats a draw actually uses; the game never creates those itself, so they were missing from the list
+  the preparation reads and were compiled during play (6 in a 3-minute test, each under a second). They are now
+  written to that list, so the preparation before the next start makes them.
+- `preload-all.ps1`: DONE only when everything made is also in the game's pipeline library (one run had left
+  4,978 made but not stored), and pipelines marked bad only because their process was stopped from outside are
+  tried again.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)
@@ -208,4 +230,4 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
 - `merge/tools/RunFps.py`: reads the frame-rate lines out of a run's log
 
 Nothing else in `d3d12/` was changed, added or removed: only `residency.rs`, `host/menu.rs`, `pipeline/make.rs`
-and `pipeline.rs` of `d3d12/crates/leonida-gpu/src/`.
+and `pipeline.rs` of `d3d12/crates/leonida-gpu/src/`, and `hooks.rs` of `d3d12/crates/leonida-loader/src/`.

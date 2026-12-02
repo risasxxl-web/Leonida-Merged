@@ -72,6 +72,15 @@ Write-Host 'It runs at low priority and shows how many are left. Close this wind
 Write-Host 'like: start it again later and it goes on where it was. It waits while the game is running.'
 if ($env:LM_WAIT_FOR) { Write-Host "It also waits while these run: $env:LM_WAIT_FOR" }
 Write-Host ''
+$badFile = "$Cache\pipelines\warm-bad.txt"
+if (Test-Path -LiteralPath $badFile) {
+    $bad = @(Get-Content -LiteralPath $badFile)
+    $keep = @($bad | Where-Object { $_ -notmatch '0xc000013a' })
+    if ($keep.Count -ne $bad.Count) {
+        Set-Content -LiteralPath $badFile -Value $keep -Encoding ascii
+        Say "$($bad.Count - $keep.Count) pipelines marked bad only because their process was stopped are tried again"
+    }
+}
 $started = Get-Date; $madeAtStart = -1; $rounds = 0
 while ($true) {
     $why = Busy
@@ -109,8 +118,15 @@ while ($true) {
     }
     if ($madeAtStart -lt 0) { $madeAtStart = $made }
     $madeLine = $text | Where-Object { $_ -match ' made in \d+ s ' } | Select-Object -Last 1
+    $storeLine = $text | Where-Object { $_ -match '^(\d+) pipelines through the pipeline library' } | Select-Object -Last 1
+    $stored = if ($storeLine -match '^(\d+) pipelines through') { [int]$Matches[1] } else { 0 }
+    $storeFull = $stored -ge $Round
     # Some pipelines cannot be made on a card at all ("have no host pipeline": the game leaves them out too). They
     # are never counted as made, so a round that tries only those is the end (it looped on them before).
+    if ($storeFull -and ($todo -eq 0 -or ($madeLine -match '\((\d+) have no host pipeline' -and [int]$Matches[1] -ge $todo))) {
+        Say "   all made; $stored put into the library this round, more are waiting: another round"
+        continue
+    }
     if ($madeLine -match '^(\d+) made in .*\((\d+) have no host pipeline' -and [int]$Matches[2] -ge $todo -and $todo -gt 0) {
         Say "DONE: every pipeline the game knows that this card can make is made ($($known - $todo) of $known; the other $todo cannot be made on this card, and the game leaves them out too)."
         break

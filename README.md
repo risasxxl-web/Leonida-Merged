@@ -255,6 +255,8 @@ Marvisak/VIctory (the original), trustno1-coder/VIctory-NVIDIA and the forks cre
 [d3d12/README.md](d3d12/README.md), which is kept here unchanged. The memory step added here was first written for
 a VIctory-Neo-based tree (https://github.com/risasxxl-web/VIctory-RT); it and this repository's notes and
 launchers were written with AI assistance (Claude Code) and measured on the PC described above.
+The interface layer at 1440p (menus the right size) is ported from SlaktarnVI
+(https://github.com/Slaktarn700/SlaktarnVI, GPL-3.0-or-later), where it is Timmybread22's work.
 
 Licence: GPL-3.0-or-later, as the original ([LICENSE](LICENSE)). Microsoft's Direct3D 12 runtime is Microsoft's,
 under its own licence, and is not carried here: the package downloads it from Microsoft on your PC.
