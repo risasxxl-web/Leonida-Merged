@@ -101,6 +101,10 @@ original's 25.3 on an idle PC. It has to be repeated on an idle PC before anythi
   project's card values used 10.8 GB of the card's memory on the test PC, and 15 to 18 GB with the 24 GB values.
 - The prepare step's search of the game's folder when `shaders.rpf` is not beside the `.exe` (the launcher's
   steps were run with a stand-in program; the search itself is the original runtime's).
+- `Play.cmd` preparing shaders and pipelines by itself before the game starts (`prepare.ps1`, added later on
+  2 December). Its steps were run with a stand-in program, and the two commands were run for real only against
+  empty folders. On the test PC the same two commands were run before the measured runs, outside this launcher:
+  the shaders took 83 s the first time. How long the pipelines part takes after a session was not timed.
 - The package's `Play.cmd` with the real game on a second PC (its steps were run with a stand-in program; the same
   `leonida.exe` and settings were run through a test harness).
 - The two unit tests that came with the memory step were not run in this tree (they pass in the tree they come from).

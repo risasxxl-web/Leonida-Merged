@@ -13,10 +13,23 @@ Start here
      (the full path of the folder that holds it works too).
   3. Windows 10 only: start "Get D3D12 (Windows 10 only).cmd" once.
   4. A graphics card with less than 24 GB: read "Which settings file" below first.
-  5. Start "Prepare shaders (once, before the first play).cmd". It takes minutes.
-  6. Start "Play.cmd". The first visit to each place stutters while pipelines are made.
-  7. After that first session, with the game closed, start "Warm up (after playing a new area).cmd".
-     Sessions after that are smooth in the places you have been.
+  5. Start "Play.cmd". That is the only button you need: before the game starts it gets the game's shaders and
+     pipelines ready by itself (minutes the very first time, seconds after), then starts the game.
+
+Stutter: what is made before the game starts
+  Play.cmd does all of it at every start, in one go:
+    - Shaders. Every shader of the game is translated into the cache: minutes the first time on a PC (it uses
+      the whole processor), seconds at later starts.
+    - Pipelines. The game creates tens of thousands of them and draws with a few thousand. Which ones a place
+      needs is known only once the game has drawn that place on your PC. The ones earlier sessions drew with
+      are made before the game starts. So the first visit to a place stutters once, and later sessions do not
+      in the places you have been. After a new graphics driver, or when the driver's shader cache was emptied,
+      they are made again (minutes).
+  NVIDIA cards: set "Shader Cache Size" to Unlimited in the NVIDIA Control Panel (Manage 3D settings). The
+  driver keeps pipelines in files of at most that size (4 GB unless raised). A full one keeps nothing new, and
+  the game then makes everything again while it runs. Play.cmd says so when it sees a full one.
+  "Prepare only (without starting the game).cmd" does the same without starting the game, to get it done
+  ahead of time. LM_NO_PREPARE=1 before Play.cmd leaves the step out (LM_NO_WARM=1: only the pipelines part).
 
 Which settings file
   settings-seriesx-1440p-24gb-card.txt       Series X profile, 2560x1440, for a card with 24 GB (measured on an
@@ -79,10 +92,10 @@ Things to know
   - LEONIDA_WINDOWS_BAR_MB is 0 here and was never run on the test PC. Leave it at 0 unless you know your PC.
 
 If something stops
-  - "shaders.rpf is not beside the game's .exe": the prepare step then searches the whole folder of the game for
-    its shaders (slower). If it ends with "0 shaders in the cache", game-path.txt does not name the game's own
-    .exe in the folder that holds the game's files. The step can also be skipped: Play.cmd translates each shader
-    when the game first needs it, with more stutter at first.
+  - "shaders.rpf is not beside the game's .exe": Play.cmd then searches the whole folder of the game for its
+    shaders, at every start (slower). If it ends with "0 shaders in the cache", game-path.txt does not name the
+    game's own .exe in the folder that holds the game's files. With LM_NO_PREPARE=1 the search is left out: the
+    game then translates each shader when it first needs it, with more stutter.
   - "VCRUNTIME140.dll (or VCRUNTIME140_1.dll) was not found": install Microsoft's Visual C++ Redistributable
     for Visual Studio 2015-2022, x64, from Microsoft's site. Most PCs with games on them have it already.
   - "The game was not found": game-path.txt must hold one line, the full path of the game's .exe (or of the

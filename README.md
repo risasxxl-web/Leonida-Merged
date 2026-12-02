@@ -47,15 +47,31 @@ A graphics card with less than 24 GB: read [Which settings file](#which-settings
 3. **Windows 10 only:** start `Get D3D12 (Windows 10 only).cmd` once. It fetches Microsoft's newer Direct3D 12
    runtime (about 22 MB, from Microsoft's package on nuget.org, checked against a known hash and Microsoft's
    signature). Windows 11 has it already.
-4. Start `Prepare shaders (once, before the first play).cmd`. It translates the game's shaders into a cache; it
-   takes minutes and uses the whole processor. (It looks for `shaders.rpf` beside the game's `.exe`; without it
-   the whole folder of the game is searched, which is slower. The step can be skipped: the game then translates
-   each shader when it first needs it.)
-5. Start `Play.cmd`. The first visit to each place stutters while pipelines are made.
-6. After that first session, with the game closed, start `Warm up (after playing a new area).cmd`. Later sessions
-   are smooth in the places you have been.
+4. Start `Play.cmd`. That is the only button you need: before the game starts it gets the game's shaders and
+   pipelines ready by itself (minutes the very first time, seconds after), then starts the game.
 
 `F1` opens the runtime's menu, `F3` its numbers panel.
+
+## Stutter: what is made before the game starts
+
+`Play.cmd` does all of it at every start, in one go (it is the precompile step of the original project's
+`scripts/play-nvidia.ps1`):
+
+- **Shaders.** Every shader of the game is translated into the cache: minutes the first time on a PC (it uses the
+  whole processor), seconds at later starts. It reads `shaders.rpf` beside the game's `.exe`; without that file
+  the whole folder of the game is searched at every start, which is slower.
+- **Pipelines.** The game creates tens of thousands of them and draws with a few thousand. Which ones a place
+  needs is known only once the game has drawn that place on your PC. The ones earlier sessions drew with are made
+  before the game starts. So the first visit to a place stutters once, and later sessions do not in the places
+  you have been. After a new graphics driver, or when the driver's shader cache was emptied, they are made again
+  (minutes).
+
+NVIDIA cards: set **Shader Cache Size** to **Unlimited** in the NVIDIA Control Panel (Manage 3D settings). The
+driver keeps pipelines in files of at most that size (4 GB unless raised). A full one keeps nothing new, and the
+game then makes everything again while it runs. `Play.cmd` says so when it sees a full one.
+
+`Prepare only (without starting the game).cmd` does the same without starting the game, to get it done ahead of
+time. `LM_NO_PREPARE=1` before `Play.cmd` leaves the step out (`LM_NO_WARM=1`: only the pipelines part).
 
 ## Your saves
 

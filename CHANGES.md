@@ -47,6 +47,14 @@ setting's name. Its two unit tests came with it.
   file before each start (`uiResolution`, `resolutionFullscreen`), taken from the original project's
   `scripts/play-nvidia.ps1`. The package had left that step out and menus came out too big (a user's report).
   Added to it: without `LEONIDA_OUTPUT` the console profile's own size is written (not tested).
+- **One go:** `Play.cmd` runs `prepare.ps1` before the game starts: every shader is translated, then the
+  pipelines earlier sessions drew with are made (`leonida shaders`, `leonida warm --used`), with the check of
+  NVIDIA's shader cache files that makes them again after the cache was emptied. It is the precompile step of the
+  original project's `scripts/play-nvidia.ps1`; the package had it as two separate files to start by hand
+  (`Prepare shaders ...cmd`, `Warm up ...cmd`), which are gone. `Prepare only (without starting the game).cmd`
+  does the step alone. Added to it: the pipelines part is left out while no session has written the list of
+  pipelines (`leonida warm` ends with an error there), and a note of driver cache files that none of them came
+  back for is dropped, so that one emptied cache does not make every later start redo all pipelines.
 
 ## Added files (not part of the original source)
 
