@@ -101,6 +101,28 @@ every changed place is marked `MERGE` in the source).
 made once into the graphics driver's cache (`leonida warm` without `--used`, in rounds of 800, on a copy of the
 cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s.
 
+## 2 December 2026, the menu only offers what the build does; menus the right size without a settings file
+
+**Changed file:** `d3d12/crates/leonida-gpu/src/host/menu.rs` (in `merge/patches/merge-02-menu-and-count.patch`).
+
+- **F1 menu:** a build without the `dlss` feature (this one) has no DLSS and no DLSS frame generation, and these
+  launchers have no Smooth Motion step. The start script drops such a choice, so the menu showed a value that never
+  applied, which read as "the menu does not save" (a player chose DLSS, restarted, and the menu showed the game's
+  own upscaler again). Those lines now show NOT IN THIS BUILD and do not change; the upscaler skips DLSS. Unit
+  test `what_this_build_cannot_do_is_not_offered`. Seen in the game: the lines show so, and a change of the frame
+  rate cap made without SAVE was there after Alt+F4 and a new start (Series X profile, and the Series S profile).
+- **Package, menu size:** measured on 2 December, the game does NOT write its settings file when it is quit with
+  Alt+F4, so a PC that never had one never got one and its menus stayed laid out for 3840x2160. `before-play.ps1`
+  now writes a small file with only the menu size where there is none (`LM_NO_SETTINGS_MAKE=1`: not). The game
+  started with such a file (Series S profile, 1920x1080) and its menus came out the size of the picture. The
+  guides and `Play.cmd` no longer say that Alt+F4 writes the file.
+- **Package, F1 step:** `menu-settings.ps1` reports what the game is started with after its checks (it used to
+  list the file's values before them, so a dropped DLSS choice read as applied).
+- Measured with the Series S profile on the build PC with nothing made yet: the first session compiled about
+  1,100 pipelines in its first 2 minutes 40 seconds in the world at 0 to 5 frames a second; the second start
+  made about 3,000 before the game (about 10 minutes) and then had none to compile. "Preload ALL shaders" does
+  all of them once, ahead.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)

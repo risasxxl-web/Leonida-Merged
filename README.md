@@ -56,13 +56,11 @@ A graphics card with less than 24 GB: read [Which settings file](#which-settings
 ## How to quit (it matters)
 
 Press **Alt+F4 in the game**, or close the game's own window, and give it a few seconds. Only then does the game
-save the pipelines it compiled and write its settings file.
+save the pipelines it compiled.
 
 Do **not** close the black `Play.cmd` window while the game runs. That cuts the game off before it saves, and
-then:
-
-- "SHADERS COMPILING" comes back every session for places you have already been, and
-- the menus stay too big, because the menu-size step has no settings file to write into.
+then "SHADERS COMPILING" comes back every session for places you have already been. (Earlier versions of this
+guide said Alt+F4 also makes the game write its settings file. It does not: see "Menus too big or too small".)
 
 Earlier downloads of this package said that closing the black window closes the game. It does, the wrong way.
 
@@ -164,9 +162,13 @@ the saves folder). `Play.cmd` writes the size of the picture in use into that fi
 original project's script does; the first file is kept beside it as `settings.xml.original`. The first downloads
 of this package left that step out, and every menu came out half again too big at 2560x1440.
 
-The game writes that file only when it is quit properly (Alt+F4). Where the saves folder has none yet, `Play.cmd`
-takes a copy of the one another build on the PC has. Where there is none at all (a first start ever), the menus
-are too big for that one session: quit with Alt+F4, start again, and they are right. `Play.cmd` prints one line
+The game does **not** write that file when it is quit with Alt+F4 (measured on 2 December 2026: a file kept its
+time through an Alt+F4 quit, and a PC without one still had none afterwards). So a PC that never had the file
+never got one, and its menus stayed laid out for 3840x2160 ("all GUI/Menu are too big"). Where the saves folder
+has none, `Play.cmd` now takes a copy of the one another build on the PC has (same console profile), or else
+writes a small file with only the menu size in it. The game started with such a file (Series S profile,
+1920x1080) and its menus came out the size of the picture. Only on the very first start ever, before the game
+has made its folder on the PC, are the menus too big for that session. `Play.cmd` prints one line
 at every start that says what it did (`Menu size: ...`); if menus are still too big, that line and the
 `Saves are read from and written to:` line say why.
 

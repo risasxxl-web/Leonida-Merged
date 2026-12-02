@@ -78,7 +78,13 @@ if ($console -eq 'series-x') {
     }
 }
 
-if ($saved.Count) { Say "Settings saved in the F1 menu are applied: $($saved -join ', ')" }
+# (2 Dec 2026: this line used to list the file's values before the checks above, so a dropped DLSS choice read as
+# applied.) What the game is started with, after the checks:
+if ($saved.Count) {
+    $applied = @(foreach ($k in $set.Keys) { if ("$($set[$k])") { "$k=$($set[$k])" } else { "$k unset" } })
+    if ($console -ne "$env:LM_CONSOLE") { $applied += "console $console" }
+    Say "Settings saved in the F1 menu, as the game gets them: $($applied -join ', ')"
+}
 foreach ($k in $set.Keys) {
     if ("$($set[$k])" -ne "$([Environment]::GetEnvironmentVariable($k))") { Write-Output "$k=$($set[$k])" }
 }

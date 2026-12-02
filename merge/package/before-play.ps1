@@ -13,10 +13,11 @@
 #    scripts/play-nvidia.ps1 (GPL-3.0-or-later), which does it for LEONIDA_OUTPUT. Added here: without
 #    LEONIDA_OUTPUT the console profile's own picture size is written (Series S 1920x1080, Series X 3840x2160),
 #    so that a file changed by an earlier start with another size is put right again. That part is not tested.
-#    Also added here: the game writes its settings file only when it is quit properly (Alt+F4, or its own window
-#    closed). Where the saves folder has none yet, a copy of the one another build's folder on this computer
-#    has is put in; where there is none anywhere, the player is told how to get one (exit code 3: Play.cmd then
-#    waits for a key). Every start prints one line that says what was done about the menu size.
+#    Also added here: the game does NOT write its settings file when it is quit with Alt+F4 (measured), so a PC
+#    can be without one for good. Where the saves folder has none, a copy of the one another build's folder on
+#    this computer has (same console profile) is put in; else a small file with only the menu size is written
+#    (LM_NO_SETTINGS_MAKE=1: not; the player is then told, exit code 3, and Play.cmd waits for a key). Every
+#    start prints one line that says what was done about the menu size.
 #    LM_KEEP_MENU_SIZE=1 before starting leaves the file alone.
 $ErrorActionPreference = 'Stop'
 $data = $env:LEONIDA_DATA_DIR
@@ -60,9 +61,9 @@ if (-not $size) { exit 0 }
 $outW = $size[0]; $outH = $size[1]
 $files = @(Get-ChildItem (Join-Path $data '*\storage\settings\settings.xml') -ErrorAction SilentlyContinue)
 if (-not $files.Count) {
-    # The game writes its settings file only when it is quit properly (Alt+F4, or its own window closed): a
-    # game that was only ever cut off (this launcher's window closed) never wrote one, and then there is nothing
-    # to write the size into. If another build's folder on this computer has the file, a copy of it is put in.
+    # The game does not write its settings file when it is quit with Alt+F4 (measured 2 Dec 2026), so a PC can be
+    # without one for good. If another build's folder on this computer has the file, a copy of it is put in;
+    # else a small one with only the menu size is written further down.
     $here = [IO.Path]::GetFullPath($data).TrimEnd('\')
     foreach ($place in 'leonida\data', 'victory\data', 'leonida-merged\data') {
         if ($files.Count -or -not $env:LOCALAPPDATA) { continue }
@@ -89,17 +90,58 @@ if (-not $files.Count) {
     }
 }
 if (-not $files.Count) {
-    # With the Series X profile's own 3840x2160 picture the game's defaults fit; otherwise the player is told.
-    if ($env:LEONIDA_OUTPUT -or $env:LM_CONSOLE -eq 'series-s') {
+    # With the Series X profile's own 3840x2160 picture the game's defaults fit.
+    if (-not ($env:LEONIDA_OUTPUT -or $env:LM_CONSOLE -eq 'series-s')) { exit 0 }
+    # Measured on 2 December 2026: the game does NOT write this file when it is quit with Alt+F4 (a file it had
+    # kept its time through an Alt+F4 quit, and a PC without one still had none after one). So a PC that never had
+    # the file never gets one, and the menus stay laid out for 3840x2160 ("all GUI/Menu are too big"). A small
+    # file with only the menu size is written instead: the game started with one (Series S profile, 1920x1080)
+    # and its menus came out the size of the picture. LM_NO_SETTINGS_MAKE=1 leaves it out.
+    $games = @(Get-ChildItem -LiteralPath $data -Directory -ErrorAction SilentlyContinue | Where-Object {
+            (Test-Path -LiteralPath (Join-Path $_.FullName 'storage')) -or (Test-Path -LiteralPath (Join-Path $_.FullName 'saves')) })
+    if ($env:LM_NO_SETTINGS_MAKE -eq '1' -or -not $games.Count) {
         Write-Host ''
         Write-Host 'MENU SIZE: the game has no settings file on this computer yet, so in THIS session its menus can be too big.'
-        Write-Host '  The game writes that file when you quit it properly: press Alt+F4 in the game (do not close this window).'
-        Write-Host "  Then start again: from then on the menu size (${outW}x$outH) is set before every start."
+        if (-not $games.Count) {
+            Write-Host '  The game makes its folder on this computer the first time it runs. Quit it with Alt+F4 and start'
+            Write-Host "  again: the launcher then writes the menu size (${outW}x$outH) before every start."
+        }
         Write-Host ''
         # 3 tells Play.cmd to wait for a key, so that this is read before the game covers the screen.
         exit 3
     }
-    exit 0
+    $made = @"
+<?xml version="1.0" encoding="UTF-8"?>
+
+<rage__fwSystemSettingsCollection>
+  <versionMajor value="6" />
+  <versionMinor value="0" />
+  <video>
+    <versionMajor value="6" />
+    <versionMinor value="0" />
+    <uiResolution>
+      <width value="$outW" />
+      <height value="$outH" />
+    </uiResolution>
+    <resolutionFullscreen>
+      <width value="$outW" />
+      <height value="$outH" />
+    </resolutionFullscreen>
+  </video>
+</rage__fwSystemSettingsCollection>
+"@
+    foreach ($g in $games) {
+        try {
+            $to = Join-Path $g.FullName 'storage\settings'
+            New-Item -ItemType Directory -Force -Path $to | Out-Null
+            [IO.File]::WriteAllText((Join-Path $to 'settings.xml'), ($made -replace "`r?`n", "`r`n"), (New-Object Text.UTF8Encoding $false))
+            Write-Host "Menu size: the game had no settings file here (it does not write one when quit with Alt+F4). A small one with only the menu size (${outW}x$outH) was written: $to\settings.xml"
+        } catch {
+            Write-Host "Menu size: a settings file could not be written to ${to}: $_"
+        }
+    }
+    $files = @(Get-ChildItem (Join-Path $data '*\storage\settings\settings.xml') -ErrorAction SilentlyContinue)
+    if (-not $files.Count) { exit 0 }
 }
 foreach ($entry in $files) {
     try {

@@ -168,6 +168,28 @@ fn index_of(item: &Item, value: &str) -> Option<usize> {
     item.values.iter().position(|(v, _)| *v == value)
 }
 
+/// MERGE (2 Dec 2026): whether this build can do `value` of `item`. A build without the `dlss` feature has no
+/// DLSS and no DLSS frame generation, and these launchers have no Smooth Motion step: the start script drops
+/// such a choice, so the menu showed a value that never applied and read as "it does not save" (a player chose
+/// DLSS, saved, restarted, and the menu showed the game's own upscaler again). Such values are skipped, and an
+/// item with none left shows NOT IN THIS BUILD and does not change.
+fn available(item: &Item, value: &str) -> bool {
+    if cfg!(feature = "dlss") {
+        return item.var != "LEONIDA_MENU_SMOOTH_MOTION" || value != "1";
+    }
+    match item.var {
+        "LEONIDA_UPSCALE" => value != "dlss",
+        "LEONIDA_FRAME_GEN" | "LEONIDA_DLSS_PRESET" | "LEONIDA_DLSS_SHARPNESS" => false,
+        "LEONIDA_MENU_SMOOTH_MOTION" => false,
+        _ => true,
+    }
+}
+
+/// Whether any value of `item` is one this build can do ([`available`]).
+fn usable(item: &Item) -> bool {
+    item.values.iter().any(|(v, _)| available(item, v))
+}
+
 /// Keys pressed, gathered on a thread of their own every 10 ms: a frame
 /// lasts 50 ms and more, and a short press would fall between two frames.
 fn keys() -> &'static Mutex<Vec<u16>> {
@@ -341,9 +363,13 @@ impl Menu {
             let cursor = if row == self.at { '>' } else { ' ' };
             let line = if let Some(item) = ITEMS.get(row) {
                 let value = &self.values[row];
-                let shown = index_of(item, value).map_or(value.to_ascii_uppercase(), |i| item.values[i].1.to_owned());
-                let mark = if *value != self.started[row] { if live(item) { " *LIVE" } else { " *" } } else if live(item) { " LIVE" } else { "" };
-                format!("{cursor} {:<27} < {shown} >{mark}", item.label)
+                if !usable(item) {
+                    format!("{cursor} {:<27}   NOT IN THIS BUILD", item.label)
+                } else {
+                    let shown = index_of(item, value).map_or(value.to_ascii_uppercase(), |i| item.values[i].1.to_owned());
+                    let mark = if *value != self.started[row] { if live(item) { " *LIVE" } else { " *" } } else if live(item) { " LIVE" } else { "" };
+                    format!("{cursor} {:<27} < {shown} >{mark}", item.label)
+                }
             } else {
                 format!("{cursor} {}", ACTIONS[row - ITEMS.len()])
             };
@@ -360,9 +386,18 @@ impl Menu {
     /// Changes item `i` by `step` (+1 / -1) through its values.
     fn change(&mut self, i: usize, step: isize) {
         let item = &ITEMS[i];
+        if !usable(item) {
+            self.note = "NOT IN THIS BUILD".to_owned();
+            return;
+        }
         let n = item.values.len() as isize;
         let now = index_of(item, &self.values[i]).map_or(-1, |x| x as isize);
-        let next = if now < 0 { if step > 0 { 0 } else { n - 1 } } else { (now + step).rem_euclid(n) };
+        let mut next = if now < 0 { if step > 0 { 0 } else { n - 1 } } else { (now + step).rem_euclid(n) };
+        // MERGE: past the values this build cannot do ([`available`]); one of them is there ([`usable`]).
+        let dir = if step < 0 { -1 } else { 1 };
+        while !available(item, item.values[next as usize].0) {
+            next = (next + dir).rem_euclid(n);
+        }
         self.values[i] = item.values[next as usize].0.to_owned();
         if live(item) {
             self.apply_live(i);
@@ -643,13 +678,50 @@ mod tests {
         let mut menu = Menu { values: ITEMS.iter().map(|i| i.values[0].0.to_owned()).collect(), started: Vec::new(), saved: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false };
         menu.started = menu.values.clone();
         menu.saved = menu.values.clone();
-        let n = ITEMS[0].values.len();
+        // (MERGE: the first item whose every value this build can do; the upscaler skips DLSS without it.)
+        let i = ITEMS.iter().position(|it| it.values.iter().all(|(v, _)| available(it, v))).unwrap();
+        let n = ITEMS[i].values.len();
         for _ in 0..n {
-            menu.change(0, 1);
+            menu.change(i, 1);
         }
-        assert_eq!(menu.values[0], ITEMS[0].values[0].0);
-        menu.change(0, -1);
-        assert_eq!(menu.values[0], ITEMS[0].values[n - 1].0);
+        assert_eq!(menu.values[i], ITEMS[i].values[0].0);
+        menu.change(i, -1);
+        assert_eq!(menu.values[i], ITEMS[i].values[n - 1].0);
+    }
+
+    /// MERGE: without the `dlss` feature the upscaler never lands on DLSS, and the DLSS-only lines do not change.
+    #[cfg(not(feature = "dlss"))]
+    #[test]
+    fn what_this_build_cannot_do_is_not_offered() {
+        let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), saved: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false };
+        menu.started = menu.values.clone();
+        menu.saved = menu.values.clone();
+        let up = ITEMS.iter().position(|i| i.var == "LEONIDA_UPSCALE").unwrap();
+        for step in [1, -1] {
+            for _ in 0..10 {
+                menu.change(up, step);
+                assert_ne!(menu.values[up], "dlss");
+            }
+        }
+        for var in ["LEONIDA_FRAME_GEN", "LEONIDA_DLSS_PRESET", "LEONIDA_DLSS_SHARPNESS", "LEONIDA_MENU_SMOOTH_MOTION"] {
+            let i = ITEMS.iter().position(|it| it.var == var).unwrap();
+            let before = menu.values[i].clone();
+            menu.change(i, 1);
+            assert_eq!(menu.values[i], before, "{var}");
+            assert_eq!(menu.note, "NOT IN THIS BUILD");
+            menu.at = i;
+            assert!(menu.lines().iter().any(|l| l.contains(ITEMS[i].label) && l.contains("NOT IN THIS BUILD")), "{var}");
+        }
+        // Every line still fits, with glyphs for every character.
+        for at in 0..ITEMS.len() + ACTIONS.len() {
+            menu.at = at;
+            for line in menu.lines() {
+                assert!(line.len() <= COLUMNS as usize, "{line}");
+                for c in line.bytes() {
+                    assert_ne!(glyph(c.to_ascii_uppercase()), glyph(b'#'), "{line}: {}", c as char);
+                }
+            }
+        }
     }
 
     /// MERGE (2 Dec 2026): a change is in the file at once, without SAVE; RESET starts the file over.

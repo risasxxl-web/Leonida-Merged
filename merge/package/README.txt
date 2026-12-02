@@ -21,11 +21,11 @@ Start here
 
 How to quit (it matters)
   Press Alt+F4 in the game, or close the game's own window, and give it a few seconds. Only then does the game
-  save the pipelines it compiled and write its settings file.
-  Do NOT close the black Play.cmd window while the game runs. That cuts the game off before it saves, and then:
-    - "SHADERS COMPILING" comes back every session for places you have already been, and
-    - the menus stay too big, because the menu-size step has no settings file to write into.
-  (Earlier downloads of this package said that closing the black window closes the game. It does, the wrong way.)
+  save the pipelines it compiled.
+  Do NOT close the black Play.cmd window while the game runs. That cuts the game off before it saves, and then
+  "SHADERS COMPILING" comes back every session for places you have already been.
+  (Earlier downloads of this package said that closing the black window closes the game. It does, the wrong way.
+  They also said that Alt+F4 makes the game write its settings file: it does not, see "Menus too big".)
 
 Stutter: what is made before the game starts
   Play.cmd does all of it at every start, in one go:
@@ -115,9 +115,12 @@ Menus too big or too small
   The game lays out its menus for the size written in its own settings file. Play.cmd writes the size of the
   picture in use into that file before each start (the original project's script does the same; the first
   file is kept beside it as settings.xml.original), and prints one line that says what it did ("Menu size: ...").
-  The game writes that file only when it is quit properly (Alt+F4). Where the saves folder has none yet,
-  Play.cmd takes a copy of the one another build on the PC has. Where there is none at all (a first start
-  ever), the menus are too big for that one session: quit with Alt+F4, start again, and they are right.
+  The game does NOT write that file when it is quit with Alt+F4 (measured), so a PC that never had one never
+  got one, and its menus stayed laid out for 3840x2160: "all GUI/Menu are too big". Where the saves folder has
+  none, Play.cmd now takes a copy of the one another build on the PC has, or else writes a small file with only
+  the menu size in it ("A small one with only the menu size ... was written"). The game started with such a
+  file and its menus came out the right size. Only on the very first start ever (the game has no folder on the
+  PC yet) are the menus too big for that session: quit with Alt+F4 and start again.
   Still too big after that? Read the "Menu size:" line in the black window at the next start and send it along
   with the "Saves are read from and written to:" line.
   That file is in the saves folder, so a build that shares the folder sees the size too.
