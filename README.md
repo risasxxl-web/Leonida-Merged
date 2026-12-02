@@ -39,13 +39,17 @@ Read it plainly:
 
 ## How to run it
 
+A graphics card with less than 24 GB: read [Which settings file](#which-settings-file) before step 4.
+
 1. Download the zip above and unpack it anywhere outside a synced folder (OneDrive, Dropbox).
 2. Copy `game-path.example.txt` to `game-path.txt` and put the full path of your game's `.exe` on its first line.
 3. **Windows 10 only:** start `Get D3D12 (Windows 10 only).cmd` once. It fetches Microsoft's newer Direct3D 12
    runtime (about 22 MB, from Microsoft's package on nuget.org, checked against a known hash and Microsoft's
    signature). Windows 11 has it already.
 4. Start `Prepare shaders (once, before the first play).cmd`. It translates the game's shaders into a cache; it
-   takes minutes and uses the whole processor.
+   takes minutes and uses the whole processor. (It looks for `shaders.rpf` beside the game's `.exe`; without it
+   the whole folder of the game is searched, which is slower. The step can be skipped: the game then translates
+   each shader when it first needs it.)
 5. Start `Play.cmd`. The first visit to each place stutters while pipelines are made.
 6. After that first session, with the game closed, start `Warm up (after playing a new area).cmd`. Later sessions
    are smooth in the places you have been.
@@ -60,13 +64,24 @@ Everything is set through `LEONIDA_*` environment variables; a settings file is 
 
 | File | For |
 |---|---|
-| `settings-seriesx-1440p-24gb-card.txt` | a card with 24 GB (measured on an RTX 3090). `Play.cmd` uses this one. |
-| `settings-seriesx-1440p-8-to-16gb-card.txt` | the original project's own values, for cards with 8 to 16 GB. |
+| `settings-seriesx-1440p-24gb-card.txt` | Series X profile, 2560x1440, a card with 24 GB (measured on an RTX 3090). Used when you choose nothing. |
+| `settings-seriesx-1440p-8-to-16gb-card.txt` | the same picture with the original project's own card values, for cards with 8 to 16 GB. On the test PC it used 10.8 GB of the card's memory, so it is too much for a card with 8 GB. |
+| `settings-seriess-720p-8gb-card.txt` | **lighter**: Series S profile (a 1920x1080 picture) drawn at 720 lines and enlarged by the game's own upscaler, motion blur left out. For a card with 8 GB. **Not tested here.** |
+| `settings-seriess-1080p-8gb-card.txt` | the same drawn at all 1080 lines: sharper, heavier. **Not tested here.** |
 
-To use the second: rename it over the first, or set `LM_SETTINGS` to its full path before starting `Play.cmd`.
-The two differ only in `LEONIDA_CARD_ALL`, `LEONIDA_CARD_BUFFERS_MB` and `LEONIDA_CARD_WINDOWS_MB`. Too little on a
-big card and the card reads the game's memory over the bus, which is slow. Too much on a small card and the card
-runs out of memory. Nothing between 16 and 24 GB was measured.
+**To choose one,** copy it to a file named `settings.txt` beside `Play.cmd`: every `.cmd` file then uses it (delete
+`settings.txt` to go back). `Choose settings - lighter, for an 8 GB card.cmd` does that copy for the 720-line
+file. Setting `LM_SETTINGS` to a file's full path before starting a `.cmd` file works too. The file's
+`LEONIDA_MENU_CONSOLE` line (`series-x` or `series-s`) is the console profile `Play.cmd` starts the game with.
+
+The two Series X files differ only in `LEONIDA_CARD_ALL`, `LEONIDA_CARD_BUFFERS_MB` and `LEONIDA_CARD_WINDOWS_MB`.
+Too little on a big card and the card reads the game's memory over the bus, which is slow. Too much on a small
+card and the card runs out of memory. Nothing between 16 and 24 GB was measured.
+
+The two lighter files hold the values the original project's own script (`d3d12/scripts/play-nvidia.ps1`) prints
+for `-Resolution 720` and `-Resolution 1080` without DLSS and frame generation. They were written without running
+them: no frame rate, no memory figure and no picture check exists for them. On a laptop with two graphics chips add
+the line `LEONIDA_ADAPTER=NVIDIA` (any part of the card's name) so the runtime does not start on the built-in chip.
 
 Other lines you may want to change:
 

@@ -11,27 +11,50 @@ Start here
      but that goes to %LOCALAPPDATA%\leonida-merged, not here.
   2. Copy game-path.example.txt to game-path.txt and put the full path of the game's .exe on its first line.
   3. Windows 10 only: start "Get D3D12 (Windows 10 only).cmd" once.
-  4. Start "Prepare shaders (once, before the first play).cmd". It takes minutes.
-  5. Start "Play.cmd". The first visit to each place stutters while pipelines are made.
-  6. After that first session, with the game closed, start "Warm up (after playing a new area).cmd".
+  4. A graphics card with less than 24 GB: read "Which settings file" below first.
+  5. Start "Prepare shaders (once, before the first play).cmd". It takes minutes.
+  6. Start "Play.cmd". The first visit to each place stutters while pipelines are made.
+  7. After that first session, with the game closed, start "Warm up (after playing a new area).cmd".
      Sessions after that are smooth in the places you have been.
 
 Which settings file
-  settings-seriesx-1440p-24gb-card.txt       a card with 24 GB (measured on an RTX 3090). Play.cmd uses this one.
-  settings-seriesx-1440p-8-to-16gb-card.txt  the original project's own values, for cards with 8 to 16 GB.
-  To use the second one: rename it over the first, or set LM_SETTINGS to its full path before starting Play.cmd.
-  The two differ in three lines (LEONIDA_CARD_ALL, LEONIDA_CARD_BUFFERS_MB, LEONIDA_CARD_WINDOWS_MB): they decide
-  how much of the game's memory gets a copy in the card's own memory. Too little on a big card and the card reads
-  the rest over the bus, which is slow; too much on a small card and it runs out.
+  settings-seriesx-1440p-24gb-card.txt       Series X profile, 2560x1440, for a card with 24 GB (measured on an
+                                             RTX 3090). Used when you choose nothing.
+  settings-seriesx-1440p-8-to-16gb-card.txt  The same picture with the original project's own card values, for
+                                             cards with 8 to 16 GB. On the test PC it used 10.8 GB of the card's
+                                             memory: too much for a card with 8 GB.
+  settings-seriess-720p-8gb-card.txt         LIGHTER: Series S profile (1920x1080 picture) drawn at 720 lines and
+                                             enlarged by the game's own upscaler. For a card with 8 GB.
+                                             NOT TESTED by the people who made this package.
+  settings-seriess-1080p-8gb-card.txt        The same, drawn at all 1080 lines: sharper, heavier. NOT TESTED.
+
+  How to choose one: copy it to a file named settings.txt in this folder. Every .cmd file here then uses it.
+  Delete settings.txt to go back. "Choose settings - lighter, for an 8 GB card.cmd" does that copy for the
+  720-line file. (Or set LM_SETTINGS to a file's full path before starting a .cmd file.)
+
+  The two Series X files differ in three lines (LEONIDA_CARD_ALL, LEONIDA_CARD_BUFFERS_MB, LEONIDA_CARD_WINDOWS_MB):
+  they decide how much of the game's memory gets a copy in the card's own memory. Too little on a big card and the
+  card reads the rest over the bus, which is slow; too much on a small card and it runs out.
+  The LEONIDA_MENU_CONSOLE line of the file in use (series-x or series-s) is the console profile Play.cmd starts.
 
 Things to know
-  - Both files ask for the console's Series X profile at 2560x1440, full screen, no DLSS, no frame generation.
-    For another screen change LEONIDA_OUTPUT (and LEONIDA_FULLSCREEN=0 for a window).
+  - No file here uses DLSS or frame generation. All ask for full screen (LEONIDA_FULLSCREEN=0 for a window).
+    The Series X files draw 2560x1440; for another screen change LEONIDA_OUTPUT.
+  - A laptop with two graphics chips: add a line LEONIDA_ADAPTER=NVIDIA (any part of the card's name) to the
+    settings file in use, so the runtime does not start on the built-in chip.
   - F1 opens the runtime's own menu, F3 its numbers panel.
   - Saves and settings are kept in %LOCALAPPDATA%\leonida-merged\data, apart from any other build you have.
   - Close animated wallpapers and desktop pets before playing: on the test PC they took about a quarter of the card.
   - LEONIDA_HOST_RELIEF_MB=0 in the settings file turns the memory step off; a number sets its threshold in MB.
   - LEONIDA_WINDOWS_BAR_MB is 0 here and was never run on the test PC. Leave it at 0 unless you know your PC.
+
+If something stops
+  - "shaders.rpf is not beside the game's .exe": the prepare step then searches the whole folder of the game for
+    its shaders (slower). If it ends with "0 shaders in the cache", game-path.txt does not name the game's own
+    .exe in the folder that holds the game's files. The step can also be skipped: Play.cmd translates each shader
+    when the game first needs it, with more stutter at first.
+  - "The game was not found": game-path.txt must hold one line, the full path of the game's .exe, without quotes.
+  - To see what the runtime says: set LM_LOG=1 before Play.cmd, then read %LOCALAPPDATA%\leonida-merged\last-run.log.
 
 The full guide, the measurements and the source are in the repository.
 Licence: GPL-3.0-or-later (LICENSE). Microsoft's D3D12 runtime is Microsoft's, under its own licence.

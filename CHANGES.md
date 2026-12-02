@@ -22,11 +22,23 @@ are in `merge/MEASUREMENTS.md`.
 (https://github.com/risasxxl-web/VIctory-RT is that line of work); it is brought over unchanged apart from the
 setting's name. Its two unit tests came with it.
 
+## 2 December 2026, later the same day (package only; `leonida.exe` and `d3d12/` are unchanged)
+
+- Two lighter settings files for a card with 8 GB, `settings-seriess-720p-8gb-card.txt` and
+  `settings-seriess-1080p-8gb-card.txt`: the values the original project's `scripts/play-nvidia.ps1` prints for
+  the Series S profile with `-Resolution 720` / `-Resolution 1080 -NoFrameGen -NoSmoothMotion -Fullscreen
+  -WindowsBarMB 0`. Not run by us.
+- `Play.cmd` starts the console profile the settings file names (`LEONIDA_MENU_CONSOLE`); it was fixed to Series X.
+- A file named `settings.txt` beside the launchers is used by all of them; `Choose settings - lighter, for an
+  8 GB card.cmd` makes one.
+- `Prepare shaders (once, before the first play).cmd` no longer stops when `shaders.rpf` is not beside the game's
+  `.exe`: it then searches the game's folder, as the original project's script does. A user reported the stop.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)
 - `merge/patches/`: the change above as a patch against the original file
-- `merge/package/`: what the download package holds beside `leonida.exe`: launchers, two settings files, the
+- `merge/package/`: what the download package holds beside `leonida.exe`: launchers, four settings files, the
   original project's `get-d3d12.ps1` (unchanged)
 - `merge/MEASUREMENTS.md`: what was measured, and how
 - `merge/tools/RunFps.py`: reads the frame-rate lines out of a run's log

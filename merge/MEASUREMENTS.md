@@ -91,10 +91,16 @@ original's 25.3 on an idle PC. It has to be repeated on an idle PC before anythi
 ## Not tested
 
 - Long sessions, the city, driving. Only the two scenes above.
-- `LEONIDA_WINDOWS_BAR_MB` (the game's memory in card memory the processor writes to directly). It is 0 in both
-  settings files. On the test PC a different build that let worker threads write such memory froze the graphics
+- `LEONIDA_WINDOWS_BAR_MB` (the game's memory in card memory the processor writes to directly). It is 0 in every
+  settings file. On the test PC a different build that let worker threads write such memory froze the graphics
   driver; this one was never run.
 - Any other card, Windows 11, or a PC with more or less than 32 GB of RAM.
+- The Series S profile and the two lighter settings files (`settings-seriess-*-8gb-card.txt`, added later on
+  2 December). Their values are what the original project's script prints for that case; nothing was run with
+  them. How much memory of the card they need is not known. For scale: the Series X picture with the original
+  project's card values used 10.8 GB of the card's memory on the test PC, and 15 to 18 GB with the 24 GB values.
+- The prepare step's search of the game's folder when `shaders.rpf` is not beside the `.exe` (the launcher's
+  steps were run with a stand-in program; the search itself is the original runtime's).
 - The package's `Play.cmd` with the real game on a second PC (its steps were run with a stand-in program; the same
   `leonida.exe` and settings were run through a test harness).
 - The two unit tests that came with the memory step were not run in this tree (they pass in the tree they come from).

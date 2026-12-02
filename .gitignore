@@ -10,5 +10,6 @@
 *.xvd
 *.xvc
 /merge/package/game-path.txt
+/merge/package/settings.txt
 /merge/package/D3D12/
 /release/
