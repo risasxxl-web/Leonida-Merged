@@ -57,7 +57,9 @@ const ITEMS: &[Item] = &[
     Item { var: "LEONIDA_UPSCALE", label: "UPSCALER", values: &[("dlss", "DLSS"), ("stretch", "STRETCH"), ("", "GAME OWN (S: FSR SLOW)")], live: false },
     // DLSS's mode is its render height: of the output's lines 2/3 (quality), 0.6 (balanced), 1/2 (performance), 1/3
     // (ultra performance). Unset: Series S renders its own 2/3; the launcher gives Series X 2/3 with DLSS.
-    Item { var: "LEONIDA_RENDER_SCALE", label: "RENDER SCALE (DLSS MODE)", values: &[("", "GAME"), ("0.6667", "0.667 QUALITY"), ("0.6", "0.6 BALANCED"), ("0.5", "0.5 PERFORMANCE"), ("0.3333", "0.333 ULTRA PERF."), ("0.75", "0.75")], live: false },
+    // MERGE (2 Dec 2026): "1" (native, the main settings files' value) was not among the values, so a player who
+    // picked another could not get back to it but by RESET; the DLSS names are left out of a build without DLSS.
+    Item { var: "LEONIDA_RENDER_SCALE", label: "RENDER SCALE", values: &[("1", "1 = NATIVE (SHARPEST)"), ("0.75", "0.75"), ("0.6667", "0.667"), ("0.6", "0.6"), ("0.5", "0.5"), ("0.3333", "0.333"), ("", "GAME DEFAULT")], live: false },
     // On Series X the launcher turns DLSS on with it: the generator's depth and motion vectors come from that upscale.
     Item { var: "LEONIDA_FRAME_GEN", label: "FRAME GEN (NOT WITH RAY TR.)", values: &[("", "OFF"), ("2", "2X"), ("3", "3X"), ("4", "4X"), ("5", "5X"), ("6", "6X (MOST)")], live: false },
     // Leonida: AMD's FSR 3 frame generation (crate::fsr), 2X, for cards without DLSS frame generation (RTX 20 and 30).
@@ -174,6 +176,11 @@ fn index_of(item: &Item, value: &str) -> Option<usize> {
 /// DLSS, saved, restarted, and the menu showed the game's own upscaler again). Such values are skipped, and an
 /// item with none left shows NOT IN THIS BUILD and does not change.
 fn available(item: &Item, value: &str) -> bool {
+    // MERGE: STRETCH with the Series X profile is the runtime's experimental path (the original start script: "the
+    // world is not lit on this path yet"); with ray tracing on it stayed on the loading picture. Not offered there.
+    if item.var == "LEONIDA_UPSCALE" && value == "stretch" && series_x() {
+        return false;
+    }
     if cfg!(feature = "dlss") {
         return item.var != "LEONIDA_MENU_SMOOTH_MOTION" || value != "1";
     }
@@ -183,6 +190,20 @@ fn available(item: &Item, value: &str) -> bool {
         "LEONIDA_MENU_SMOOTH_MOTION" => false,
         _ => true,
     }
+}
+
+/// Whether the run is on the Series X profile (the launchers name it in `LEONIDA_MENU_CONSOLE`).
+fn series_x() -> bool {
+    get("LEONIDA_MENU_CONSOLE") == "series-x"
+}
+
+/// How `value` of `item` is shown. MERGE: the upscaler's empty value is the game's own upscaling, which with the
+/// Series X profile at render scale 1 does nothing: shown as OFF there (it read as "game DLSS").
+fn shown_value(item: &Item, value: &str) -> String {
+    if item.var == "LEONIDA_UPSCALE" && value.is_empty() {
+        return if series_x() { "OFF".to_owned() } else { "GAME OWN (FSR, SLOW)".to_owned() };
+    }
+    index_of(item, value).map_or(value.to_ascii_uppercase(), |i| item.values[i].1.to_owned())
 }
 
 /// Whether any value of `item` is one this build can do ([`available`]).
@@ -366,7 +387,7 @@ impl Menu {
                 if !usable(item) {
                     format!("{cursor} {:<27}   NOT IN THIS BUILD", item.label)
                 } else {
-                    let shown = index_of(item, value).map_or(value.to_ascii_uppercase(), |i| item.values[i].1.to_owned());
+                    let shown = shown_value(item, value);
                     let mark = if *value != self.started[row] { if live(item) { " *LIVE" } else { " *" } } else if live(item) { " LIVE" } else { "" };
                     format!("{cursor} {:<27} < {shown} >{mark}", item.label)
                 }
@@ -720,6 +741,43 @@ mod tests {
                 for c in line.bytes() {
                     assert_ne!(glyph(c.to_ascii_uppercase()), glyph(b'#'), "{line}: {}", c as char);
                 }
+            }
+        }
+    }
+
+    /// MERGE: with the Series X profile the upscaler only offers OFF (no DLSS here, STRETCH not usable), shown as
+    /// OFF; the render scale's first value is native. (Sets LEONIDA_MENU_CONSOLE: run with --test-threads=1.)
+    #[cfg(not(feature = "dlss"))]
+    #[test]
+    fn series_x_offers_the_upscaler_off_only() {
+        // SAFETY: tests of this module run on one thread.
+        unsafe { std::env::set_var("LEONIDA_MENU_CONSOLE", "series-x") };
+        let mut menu = Menu { values: ITEMS.iter().map(|_| String::new()).collect(), started: Vec::new(), saved: Vec::new(), at: 0, note: String::new(), changed: false, painted: None, buffers: None, failed: false };
+        menu.started = menu.values.clone();
+        menu.saved = menu.values.clone();
+        let up = ITEMS.iter().position(|i| i.var == "LEONIDA_UPSCALE").unwrap();
+        for step in [1, -1] {
+            for _ in 0..5 {
+                menu.change(up, step);
+                assert_eq!(menu.values[up], "");
+            }
+        }
+        menu.at = up;
+        assert!(menu.lines().iter().any(|l| l.contains("UPSCALER") && l.contains("< OFF >")), "{:?}", menu.lines());
+        let scale = ITEMS.iter().position(|i| i.var == "LEONIDA_RENDER_SCALE").unwrap();
+        assert_eq!(ITEMS[scale].values[0].0, "1");
+        for line in menu.lines() {
+            for c in line.bytes() {
+                assert_ne!(glyph(c.to_ascii_uppercase()), glyph(b'#'), "{line}: {}", c as char);
+            }
+        }
+        unsafe { std::env::remove_var("LEONIDA_MENU_CONSOLE") };
+        menu.at = up;
+        assert!(menu.lines().iter().any(|l| l.contains("UPSCALER") && l.contains("GAME OWN")), "{:?}", menu.lines());
+        for line in menu.lines() {
+            assert!(line.len() <= COLUMNS as usize, "{line}");
+            for c in line.bytes() {
+                assert_ne!(glyph(c.to_ascii_uppercase()), glyph(b'#'), "{line}: {}", c as char);
             }
         }
     }

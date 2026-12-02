@@ -130,6 +130,20 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
   A round that tries only those now ends the tool with DONE. Seen on the build PC: 88,569 of 88,576 made, 7 that
   cannot be, DONE in 7 seconds.
 
+## 2 December 2026, evening: upscaler OFF and native render scale in F1
+
+**Changed file:** `d3d12/crates/leonida-gpu/src/host/menu.rs` (in `merge/patches/merge-02-menu-and-count.patch`).
+
+- The render scale line offered only the game's default and lower scales with DLSS-style names ("RENDER SCALE
+  (DLSS MODE)", QUALITY, BALANCED, ...), and no way back to 1: a player who picked one could not get native
+  resolution back from the menu ("i CANT turn off dlss and i WANT IT OFF"). It is now "RENDER SCALE" with
+  "1 = NATIVE (SHARPEST)" first. With the Series X profile the upscaler shows OFF (the game's own upscaling at
+  scale 1 does nothing), and STRETCH is not offered there: that experimental path stayed on the loading
+  picture with ray tracing on. Unit test `series_x_offers_the_upscaler_off_only`. Seen in the game: OFF and
+  1 = NATIVE chosen, Alt+F4, new start, both still shown.
+- Package: `menu-settings.ps1` drops a saved STRETCH with the Series X profile and says so. `preload-all.ps1`
+  no longer prints a time forecast (one taken from the rounds so far was far off); it shows how many are left.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)

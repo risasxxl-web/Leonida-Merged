@@ -10,8 +10,8 @@
 #   What the game gains is the graphics driver's own cache, which then holds every pipeline for this program:
 #   a first draw is then a fetch of milliseconds instead of a compile of up to 20 seconds.
 # - It needs the game to have been started once on this computer (that is when the game's list is written).
-# - Measured on a 24-thread processor (2 Dec 2026): 800 pipelines in about 40 s, so about two hours for all.
-#   A slower processor takes longer. It runs at low priority: the computer stays usable.
+# - It shows how many are made and how many are left, no time forecast (one taken from the rounds so far was
+#   far off). It runs at low priority: the computer stays usable.
 # - Close its window whenever you like: what was made stays made, and the next start goes on from there.
 # - While the game or a play launcher runs, it does nothing and waits (LM_WAIT_FOR: more program names to wait
 #   for, separated by commas, for example a game server that must not be slowed down).
@@ -75,7 +75,7 @@ function Refresh-Copy {
 
 Write-Host ''
 Write-Host 'PRELOAD EVERYTHING: makes every pipeline the game knows, so that nothing is left to compile while you play.'
-Write-Host 'It runs at low priority for about two hours (longer on a slower processor). Close this window whenever you'
+Write-Host 'It runs at low priority and shows how many are left. Close this window whenever you'
 Write-Host 'like: start it again later and it goes on where it was. It waits while the game is running.'
 if ($env:LM_WAIT_FOR) { Write-Host "It also waits while these run: $env:LM_WAIT_FOR" }
 Write-Host ''
@@ -121,10 +121,8 @@ while ($true) {
     if ($todo -eq 0) { Say "DONE: all $known pipelines the game knows are made. Nothing is left to compile but what the game finds new."; break }
     if ($todo -lt 0) { Say "the round gave no result (see $err); stopping"; break }
     $rounds++
-    $doneNow = $made + $todo - $madeAtStart
-    $rate = $doneNow / [math]::Max(((Get-Date) - $started).TotalSeconds, 1)
     $left = [math]::Max($known - $made - $todo, 0)
-    $eta = if ($rate -gt 0) { [math]::Round($left / $rate / 3600, 1) } else { 0 }
     Say "round $rounds, $secs s: $madeLine"
-    Say "   made: $($made + $todo) of $known; about $left left, roughly $eta hours at this pace"
+    # (No time estimate: one taken from the rounds so far was far off, rounds differ a lot in length.)
+    Say "   made: $($made + $todo) of $known; $left left"
 }

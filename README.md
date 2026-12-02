@@ -102,8 +102,8 @@ game has not drawn on your PC before, unless the preload below has made it alrea
 The game knows about 88,600 pipelines; `Play.cmd` makes the ones earlier sessions drew with. This file makes every
 one of them, once, into your graphics driver's cache (`leonida warm` without `--used`, in rounds of 800, on a copy
 of the cache; the game's own cache is only read). Start the game once with `Play.cmd` first (that is when the
-game's list is written), quit with Alt+F4, then start it. Measured on the build PC's 24 threads: 800 in about 40 s,
-so about two hours for all; slower processors take longer. Low priority; it waits while the game runs; close it
+game's list is written), quit with Alt+F4, then start it. It shows how many are made and how many are
+left (no time forecast: rounds differ a lot in length). Low priority; it waits while the game runs; close it
 whenever you like and it goes on where it was. Run it again after a new graphics driver.
 
 **The first-start list** (`first-start-pipelines.txt`): the names of the 3,485 pipelines the game drew with on the

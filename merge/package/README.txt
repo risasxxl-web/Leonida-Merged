@@ -49,8 +49,8 @@ Stutter: what is made before the game starts
     The game knows about 88,600 pipelines. Play.cmd makes the ones earlier sessions drew with; this file makes
     every one of them, once, into your graphics driver's cache, so that nothing is left to compile when you
     come somewhere new. Start the game once with Play.cmd first (that is when the game's list is written), quit
-    with Alt+F4, then start this file. Measured on a 24-thread processor: about 800 a minute, so about two hours
-    (a slower processor takes longer). It runs at low priority, waits while the game runs, and can be closed
+    with Alt+F4, then start this file. It shows how many are made and how many are left (no time
+    forecast: rounds differ a lot in length). It runs at low priority, waits while the game runs, and can be closed
     at any time: start it again and it goes on where it was. Run it again after a new graphics driver.
     It works on a copy of the cache (the cache folder's name with "-all"); the game's own cache is only read.
 

@@ -67,15 +67,14 @@ if ((Now 'LEONIDA_FSR_FRAMEGEN') -eq '1') {
     }
 }
 if ($console -eq 'series-x') {
+    # (2 Dec 2026) The original script turns this on as an experimental path ("the world is not lit on this path
+    # yet"); with ray tracing on as well the game stayed on its loading picture. Left off here; the F1 menu of
+    # this build no longer offers it with the Series X profile.
     if ((Now 'LEONIDA_UPSCALE') -eq 'stretch') {
-        Say 'F1 menu: Series X with a stretched picture is experimental in the runtime: the world is not lit on this path yet.'
-        Say '  (In F1, set UPSCALE back, or choose RESET ALL TO PLAY DEFAULTS, to get the picture back.)'
-        $set['LEONIDA_FSR_UPSCALER'] = '1'
-        Drop 'LEONIDA_OWN_UPSCALER'
-        if (-not (Now 'LEONIDA_RENDER_SCALE')) { $set['LEONIDA_RENDER_SCALE'] = '0.6667' }
-    } else {
-        Drop 'LEONIDA_FSR_UPSCALER'
+        Drop 'LEONIDA_UPSCALE'
+        Say 'F1 menu: STRETCH does not work with the Series X profile (the picture stays dark or on the loading screen): left off.'
     }
+    Drop 'LEONIDA_FSR_UPSCALER'
 }
 
 # (2 Dec 2026: this line used to list the file's values before the checks above, so a dropped DLSS choice read as
