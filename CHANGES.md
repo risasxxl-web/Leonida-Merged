@@ -41,6 +41,12 @@ setting's name. Its two unit tests came with it.
   where a player's existing saves were not found. They use the folder named in `saves-path.txt`, else the
   runtime's standard place (`%LOCALAPPDATA%\leonida\data`, as the original build), else the package's earlier
   folder when only that one holds saves; and they print which. A user reported it.
+- Saves of a VIctory-family build (`%LOCALAPPDATA%\victory\data`) are found too and used where they are; saves
+  of another build are copied once to `%LOCALAPPDATA%\leonida-merged\saves-backup` before the first start.
+- **Menu size:** `Play.cmd` runs `before-play.ps1`, which writes the picture's size into the game's own settings
+  file before each start (`uiResolution`, `resolutionFullscreen`), taken from the original project's
+  `scripts/play-nvidia.ps1`. The package had left that step out and menus came out too big (a user's report).
+  Added to it: without `LEONIDA_OUTPUT` the console profile's own size is written (not tested).
 
 ## Added files (not part of the original source)
 

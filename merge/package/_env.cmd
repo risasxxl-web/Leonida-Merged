@@ -44,9 +44,19 @@ rem Where the saves are: the player's own place first, never one this package pi
 rem   1. LEONIDA_DATA_DIR, if it was set before starting
 rem   2. the first line of saves-path.txt in this folder (see saves-path.example.txt)
 rem   3. LM_HOME\data, if LM_HOME was set before starting
-rem   4. the runtime's standard place, %LOCALAPPDATA%\leonida\data (where the original build keeps saves)
-rem      unless only this package's place of before, %LOCALAPPDATA%\leonida-merged\data, holds saves
-set "LM_SAVES_ALSO="
+rem   4. the first of these that holds saves:
+rem        %LOCALAPPDATA%\leonida\data          the runtime's standard place (the original build's saves)
+rem        %LOCALAPPDATA%\victory\data          where builds of the VIctory family keep saves
+rem        %LOCALAPPDATA%\leonida-merged\data   this package's place in its first downloads
+rem      and if none does, the runtime's standard place.
+rem LM_DATA_FOREIGN=1 marks a folder of another build: Play.cmd copies its saves once before the first start.
+set "LM_DATA_FOREIGN="
+set "HAS_STD="
+set "HAS_VIC="
+set "HAS_OWN="
+set "LM_STD=%LOCALAPPDATA%\leonida\data"
+set "LM_VIC=%LOCALAPPDATA%\victory\data"
+set "LM_OWN=%LOCALAPPDATA%\leonida-merged\data"
 if defined LEONIDA_DATA_DIR goto :datadone
 set "LM_DATA="
 if exist "%HERE%saves-path.txt" set /p LM_DATA=<"%HERE%saves-path.txt"
@@ -56,17 +66,19 @@ if not defined LM_HOME_GIVEN goto :dataauto
 set "LEONIDA_DATA_DIR=%LM_HOME%\data"
 goto :datadone
 :dataauto
-set "LM_STD=%LOCALAPPDATA%\leonida\data"
-set "LM_OWN=%LM_HOME%\data"
-set "HAS_STD="
-set "HAS_OWN="
 for /d %%T in ("%LM_STD%\*") do if exist "%%T\saves" set "HAS_STD=1"
+for /d %%T in ("%LM_VIC%\*") do if exist "%%T\saves" set "HAS_VIC=1"
 for /d %%T in ("%LM_OWN%\*") do if exist "%%T\saves" set "HAS_OWN=1"
 set "LEONIDA_DATA_DIR=%LM_STD%"
-if not defined HAS_STD if defined HAS_OWN set "LEONIDA_DATA_DIR=%LM_OWN%"
-if defined HAS_STD if defined HAS_OWN set "LM_SAVES_ALSO=%LM_OWN%"
+if defined HAS_STD goto :datadone
+if defined HAS_OWN set "LEONIDA_DATA_DIR=%LM_OWN%"
+if not defined HAS_VIC goto :datadone
+set "LEONIDA_DATA_DIR=%LM_VIC%"
+set "LM_DATA_FOREIGN=1"
 goto :datadone
 :datafromfile
+rem A path written with a variable in it (%LOCALAPPDATA%\...) is filled in.
+call set "LM_DATA=%LM_DATA%"
 if "%LM_DATA:~-1%"=="\" set "LM_DATA=%LM_DATA:~0,-1%"
 if not exist "%LM_DATA%\*" goto :nosaves
 rem The folder wanted holds one folder per game, and that one holds "saves". A path one or two levels deeper
@@ -74,10 +86,15 @@ rem (the game's folder, or its "saves" folder) is taken up to it.
 if /i "%LM_DATA:~-6%"=="\saves" for %%P in ("%LM_DATA%\..") do set "LM_DATA=%%~fP"
 if exist "%LM_DATA%\saves" for %%P in ("%LM_DATA%\..") do set "LM_DATA=%%~fP"
 set "LEONIDA_DATA_DIR=%LM_DATA%"
+set "LM_DATA_FOREIGN=1"
 :datadone
 if not exist "%LEONIDA_DATA_DIR%" mkdir "%LEONIDA_DATA_DIR%"
 echo Saves are read from and written to: %LEONIDA_DATA_DIR%
-if defined LM_SAVES_ALSO echo Saves also exist in %LM_SAVES_ALSO% - to use those, put that path in saves-path.txt in this folder.
+set "LM_ALSO="
+if defined HAS_STD if /i not "%LEONIDA_DATA_DIR%"=="%LM_STD%" set "LM_ALSO=1" & echo   Saves also exist in %LM_STD%
+if defined HAS_VIC if /i not "%LEONIDA_DATA_DIR%"=="%LM_VIC%" set "LM_ALSO=1" & echo   Saves also exist in %LM_VIC%
+if defined HAS_OWN if /i not "%LEONIDA_DATA_DIR%"=="%LM_OWN%" set "LM_ALSO=1" & echo   Saves also exist in %LM_OWN%
+if defined LM_ALSO echo   To use those instead, put that path on the first line of saves-path.txt in this folder.
 rem Windows 10 needs Microsoft's newer Direct3D 12 runtime in a D3D12 folder beside leonida.exe (Windows 11 does not).
 set "WINBUILD=0"
 for /f "tokens=2 delims=[]" %%a in ('ver') do for /f "tokens=4 delims=. " %%b in ("%%a") do set "WINBUILD=%%b"

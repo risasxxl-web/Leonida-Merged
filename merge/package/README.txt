@@ -45,11 +45,28 @@ Your saves
        (see saves-path.example.txt). Use it when your saves are somewhere else, for example with another
        build that keeps its own folder: name that build's data folder (the folder that holds one folder per
        game, with "saves" inside it; pointing at one of those two works too).
-    2. %LOCALAPPDATA%\leonida\data, the runtime's standard place, where the original build keeps saves.
-    3. %LOCALAPPDATA%\leonida-merged\data, only if you played with an earlier download of this package
-       (it kept saves there) and the standard place has none.
-  Nothing is copied or moved: the folder is used where it is, so the same saves show up in the original build.
-  The shader cache stays apart, in %LOCALAPPDATA%\leonida-merged\cache.
+    2. the first of these that holds saves:
+         %LOCALAPPDATA%\leonida\data          the runtime's standard place (the original build's saves)
+         %LOCALAPPDATA%\victory\data          where builds of the VIctory family keep saves
+         %LOCALAPPDATA%\leonida-merged\data   this package's own place in its first downloads
+       and if none does, the runtime's standard place.
+  The folder is used where it is, so the same saves show up in the build they come from. When the folder is
+  another build's (the VIctory one, or one you named), Play.cmd first copies its saves once to
+  %LOCALAPPDATA%\leonida-merged\saves-backup, as a way back. Whether a save written by this build still loads
+  in another build was not tested.
+
+Shaders of another build
+  They cannot be used. Translated shaders and pipelines fit only the build that made them (the original
+  project's own script keeps a cache of its own for that reason), so this build translates the game's shaders
+  once, into %LOCALAPPDATA%\leonida-merged\cache. Your other build's cache is not touched.
+
+Menus too big or too small
+  The game lays out its menus for the size written in its own settings file. Play.cmd writes the size of the
+  picture in use into that file before each start (the original project's script does the same; the first
+  file is kept beside it as settings.xml.original). On a first start ever there is no such file yet and the
+  menus can come out too big: leave the game through its own menu once and start again.
+  That file is in the saves folder, so a build that shares the folder sees the size too.
+  LM_KEEP_MENU_SIZE=1 before Play.cmd leaves the file alone.
 
 Things to know
   - No file here uses DLSS or frame generation. All ask for full screen (LEONIDA_FULLSCREEN=0 for a window).

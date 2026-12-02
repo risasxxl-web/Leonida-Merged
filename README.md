@@ -66,12 +66,28 @@ order:
    `saves-path.example.txt`). Use it when your saves are somewhere else, for example with another build that
    keeps its own folder: name that build's data folder (the folder that holds one folder per game, with `saves`
    inside it; pointing at one of those two works too);
-2. `%LOCALAPPDATA%\leonida\data`, the runtime's standard place, where the original build keeps saves;
-3. `%LOCALAPPDATA%\leonida-merged\data`, only if you played with an earlier download of this package (it kept
-   saves there) and the standard place has none.
+2. the first of these that holds saves: `%LOCALAPPDATA%\leonida\data` (the runtime's standard place, the
+   original build's saves), `%LOCALAPPDATA%\victory\data` (where builds of the VIctory family keep saves),
+   `%LOCALAPPDATA%\leonida-merged\data` (this package's own place in its first downloads); and if none does,
+   the runtime's standard place.
 
-Nothing is copied or moved, so the same saves show up in the original build. The shader cache (about 2 GB) stays
-apart, in `%LOCALAPPDATA%\leonida-merged\cache`.
+The folder is used where it is, so the same saves show up in the build they come from. When the folder is another
+build's (the VIctory one, or one you named), `Play.cmd` first copies its saves once to
+`%LOCALAPPDATA%\leonida-merged\saves-backup`, as a way back. Whether a save written by this build still loads in
+another build was not tested.
+
+**Shaders of another build cannot be used.** Translated shaders and pipelines fit only the build that made them
+(the original project's own script keeps a cache of its own for that reason), so this build translates the game's
+shaders once, into `%LOCALAPPDATA%\leonida-merged\cache` (about 2 GB). Your other build's cache is not touched.
+
+## Menus too big or too small
+
+The game lays out its menus for the size written in its own settings file (`storage\settings\settings.xml` in
+the saves folder). `Play.cmd` writes the size of the picture in use into that file before each start, as the
+original project's script does; the first file is kept beside it as `settings.xml.original`. The first downloads
+of this package left that step out, and every menu came out half again too big at 2560x1440. On a first start
+ever there is no such file yet: leave the game through its own menu once and start again. A build that shares
+the saves folder sees the size too. `LM_KEEP_MENU_SIZE=1` before `Play.cmd` leaves the file alone.
 
 ## Which settings file
 
