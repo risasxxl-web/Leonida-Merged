@@ -7,17 +7,21 @@ What this is
   package came from. It contains no game files. You need your own copy of the game.
 
 Start here
-  1. Unpack this folder anywhere OUTSIDE a synced folder (OneDrive, Dropbox): its cache grows to about 2 GB,
-     but that goes to %LOCALAPPDATA%\leonida-merged, not here.
-  2. Copy game-path.example.txt to game-path.txt and put the full path of the game's .exe on its first line
-     (the full path of the folder that holds it works too).
-  3. Windows 10 only: start "Get D3D12 (Windows 10 only).cmd" once.
-  4. A graphics card with less than 24 GB: read "Which settings file" below first.
-  5. Start "Play.cmd". That is the only button you need: before the game starts it gets the game's shaders and
-     pipelines ready by itself (minutes the very first time, seconds after), then starts the game.
-  6. QUIT WITH ALT+F4 IN THE GAME (see the next lines). Do not close the black window.
-  7. Once, after that first session: "Preload ALL shaders once (takes hours).cmd" makes every pipeline of the
-     game ahead, so that "SHADERS COMPILING" and its stutter do not come back in new places (see below).
+  1. Unpack this folder anywhere OUTSIDE a synced folder (OneDrive, Dropbox).
+  2. Start "Leonida Launcher.exe". The first time it asks for the game's .exe (the large one in the game's
+     folder). Then PLAY. Everything else is done by it:
+       - Windows 10: it fetches Microsoft's newer Direct3D 12 files once.
+       - It gets the game's shaders and pipelines ready before each start (minutes the very first time,
+         seconds after), with the progress in its window.
+       - SETTINGS page: the graphics choice for your card (Series X detail at 2560x1440 for big cards, Series S
+         detail for 8 GB cards), render scale, frame rate limit, full screen, and so on. The game's F1 menu
+         changes the same settings.
+       - It looks for a newer version on GitHub each time it opens and puts it in place by itself (never while
+         the game runs). Your game path and settings are kept.
+  3. QUIT THE GAME WITH ALT+F4 IN THE GAME (see the next lines).
+  4. Optional, once: SHADERS page, "Preload everything": makes every pipeline of the game ahead so new places
+     do not stutter. It takes long.
+  The .cmd files below still work and do the same; the launcher runs them.
 
 How to quit (it matters)
   Press Alt+F4 in the game, or close the game's own window, and give it a few seconds. Only then does the game

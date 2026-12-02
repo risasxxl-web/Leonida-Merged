@@ -159,10 +159,26 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
   the same with the menu size in its settings file at 2560x1440 and at 3840x2160, and the same again with the
   program made DPI-aware (that change was not kept).
 
+## 2 December 2026, night: Leonida Launcher (package; `leonida.exe` as in `v2026.12.02.11`)
+
+- **`Leonida Launcher.exe`** (source `merge/launcher/LeonidaLauncher.cs`, built with `merge/launcher/build-launcher.cmd`
+  by the C# compiler that comes with Windows): one window with PLAY, a SETTINGS page (graphics choice for the card,
+  render scale, frame rate limit, frame rate line, full screen, NVIDIA card, ray tracing), a SHADERS page and HELP.
+  It runs the package's own scripts (`Play.cmd` and what it calls) with their output in its window; on Windows 10
+  it fetches the Direct3D 12 files once by itself. Settings go to the same file the in-game F1 menu writes.
+  At every opening it asks GitHub for the latest release; a newer one is downloaded, checked against the SHA-256 in
+  its release notes, and put in place (never while the game runs; `game-path.txt`, `saves-path.txt`,
+  `settings.txt`, `launcher.ini` are kept). `version.txt` names the version installed. Optional `launcher.ini`:
+  `home=` (LM_HOME), `game=`, `close=` (programs closed while the game runs and started again after),
+  `waitfor=` (the preload waits while these run), `adapter=`, `name=`, `update=off`.
+- Tested on the build PC: the update into a copy of an older install (4 files replaced, the player's files kept),
+  and PLAY through to the game with the Series X settings (closing and reopening two programs).
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)
 - `merge/patches/`: the changes above as patches against the original files
+- `merge/launcher/`: the launcher's source and build script
 - `merge/package/`: what the download package holds beside `leonida.exe`: launchers, four settings files, the
   original project's `get-d3d12.ps1` (unchanged)
 - `merge/MEASUREMENTS.md`: what was measured, and how
