@@ -42,7 +42,8 @@ Read it plainly:
 A graphics card with less than 24 GB: read [Which settings file](#which-settings-file) before step 4.
 
 1. Download the zip above and unpack it anywhere outside a synced folder (OneDrive, Dropbox).
-2. Copy `game-path.example.txt` to `game-path.txt` and put the full path of your game's `.exe` on its first line.
+2. Copy `game-path.example.txt` to `game-path.txt` and put the full path of your game's `.exe` on its first line
+   (the full path of the folder that holds it works too).
 3. **Windows 10 only:** start `Get D3D12 (Windows 10 only).cmd` once. It fetches Microsoft's newer Direct3D 12
    runtime (about 22 MB, from Microsoft's package on nuget.org, checked against a known hash and Microsoft's
    signature). Windows 11 has it already.

@@ -33,6 +33,10 @@ setting's name. Its two unit tests came with it.
   8 GB card.cmd` makes one.
 - `Prepare shaders (once, before the first play).cmd` no longer stops when `shaders.rpf` is not beside the game's
   `.exe`: it then searches the game's folder, as the original project's script does. A user reported the stop.
+- `game-path.txt` may name the game's folder instead of its `.exe`: the launchers then start the largest `.exe`
+  in that folder. Before, a folder was taken for the `.exe` and the folder above it for the game's folder (the
+  cause of the report above).
+- The guide names the Visual C++ runtime the program needs.
 
 ## Added files (not part of the original source)
 

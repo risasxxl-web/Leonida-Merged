@@ -9,7 +9,8 @@ What this is
 Start here
   1. Unpack this folder anywhere OUTSIDE a synced folder (OneDrive, Dropbox): its cache grows to about 2 GB,
      but that goes to %LOCALAPPDATA%\leonida-merged, not here.
-  2. Copy game-path.example.txt to game-path.txt and put the full path of the game's .exe on its first line.
+  2. Copy game-path.example.txt to game-path.txt and put the full path of the game's .exe on its first line
+     (the full path of the folder that holds it works too).
   3. Windows 10 only: start "Get D3D12 (Windows 10 only).cmd" once.
   4. A graphics card with less than 24 GB: read "Which settings file" below first.
   5. Start "Prepare shaders (once, before the first play).cmd". It takes minutes.
@@ -55,7 +56,8 @@ If something stops
     when the game first needs it, with more stutter at first.
   - "VCRUNTIME140.dll (or VCRUNTIME140_1.dll) was not found": install Microsoft's Visual C++ Redistributable
     for Visual Studio 2015-2022, x64, from Microsoft's site. Most PCs with games on them have it already.
-  - "The game was not found": game-path.txt must hold one line, the full path of the game's .exe, without quotes.
+  - "The game was not found": game-path.txt must hold one line, the full path of the game's .exe (or of the
+    folder it is in).
   - To see what the runtime says: set LM_LOG=1 before Play.cmd, then read %LOCALAPPDATA%\leonida-merged\last-run.log.
 
 The full guide, the measurements and the source are in the repository.
