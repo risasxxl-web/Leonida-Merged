@@ -55,6 +55,16 @@ setting's name. Its two unit tests came with it.
   does the step alone. Added to it: the pipelines part is left out while no session has written the list of
   pipelines (`leonida warm` ends with an error there), and a note of driver cache files that none of them came
   back for is dropped, so that one emptied cache does not make every later start redo all pipelines.
+- **How to quit:** the launchers and the guide told players that closing the launcher's window closes the game.
+  That cuts the process off. The runtime saves its pipeline library and the list of pipelines drawn with at the
+  end of a run only when the game's own window is closed (Alt+F4; `lifecycle.rs`, `end_title` suspends the game
+  as the console does, then saves), and the game writes its settings file when it ends that way (the original
+  script's note: "whenever it exits by itself"). This is the likely cause of users' reports of "SHADERS
+  COMPILING" every session and of menus that stayed too big; it was not confirmed with them. `Play.cmd` now
+  says how to quit, in its window and in its title.
+- **Menu size without a settings file:** where the saves folder has no settings file of the game yet,
+  `before-play.ps1` puts in a copy of the one another build's folder on the PC has, then writes the size. Where
+  there is none anywhere it says so and `Play.cmd` waits for a key. Every start prints what was done.
 
 ## Added files (not part of the original source)
 

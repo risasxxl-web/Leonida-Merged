@@ -15,6 +15,15 @@ Start here
   4. A graphics card with less than 24 GB: read "Which settings file" below first.
   5. Start "Play.cmd". That is the only button you need: before the game starts it gets the game's shaders and
      pipelines ready by itself (minutes the very first time, seconds after), then starts the game.
+  6. QUIT WITH ALT+F4 IN THE GAME (see the next lines). Do not close the black window.
+
+How to quit (it matters)
+  Press Alt+F4 in the game, or close the game's own window, and give it a few seconds. Only then does the game
+  save the pipelines it compiled and write its settings file.
+  Do NOT close the black Play.cmd window while the game runs. That cuts the game off before it saves, and then:
+    - "SHADERS COMPILING" comes back every session for places you have already been, and
+    - the menus stay too big, because the menu-size step has no settings file to write into.
+  (Earlier downloads of this package said that closing the black window closes the game. It does, the wrong way.)
 
 Stutter: what is made before the game starts
   Play.cmd does all of it at every start, in one go:
@@ -24,7 +33,9 @@ Stutter: what is made before the game starts
       needs is known only once the game has drawn that place on your PC. The ones earlier sessions drew with
       are made before the game starts. So the first visit to a place stutters once, and later sessions do not
       in the places you have been. After a new graphics driver, or when the driver's shader cache was emptied,
-      they are made again (minutes).
+      they are made again (minutes). After a long session in new places this part can take ten minutes.
+    - This only works if the game was quit with Alt+F4 (see "How to quit"): a game that was cut off did not
+      save what it compiled, nor the list of what it drew with.
   NVIDIA cards: set "Shader Cache Size" to Unlimited in the NVIDIA Control Panel (Manage 3D settings). The
   driver keeps pipelines in files of at most that size (4 GB unless raised). A full one keeps nothing new, and
   the game then makes everything again while it runs. Play.cmd says so when it sees a full one.
@@ -76,8 +87,12 @@ Shaders of another build
 Menus too big or too small
   The game lays out its menus for the size written in its own settings file. Play.cmd writes the size of the
   picture in use into that file before each start (the original project's script does the same; the first
-  file is kept beside it as settings.xml.original). On a first start ever there is no such file yet and the
-  menus can come out too big: leave the game through its own menu once and start again.
+  file is kept beside it as settings.xml.original), and prints one line that says what it did ("Menu size: ...").
+  The game writes that file only when it is quit properly (Alt+F4). Where the saves folder has none yet,
+  Play.cmd takes a copy of the one another build on the PC has. Where there is none at all (a first start
+  ever), the menus are too big for that one session: quit with Alt+F4, start again, and they are right.
+  Still too big after that? Read the "Menu size:" line in the black window at the next start and send it along
+  with the "Saves are read from and written to:" line.
   That file is in the saves folder, so a build that shares the folder sees the size too.
   LM_KEEP_MENU_SIZE=1 before Play.cmd leaves the file alone.
 

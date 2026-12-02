@@ -49,8 +49,22 @@ A graphics card with less than 24 GB: read [Which settings file](#which-settings
    signature). Windows 11 has it already.
 4. Start `Play.cmd`. That is the only button you need: before the game starts it gets the game's shaders and
    pipelines ready by itself (minutes the very first time, seconds after), then starts the game.
+5. **Quit with Alt+F4 in the game.** Do not close the black window (next section).
 
 `F1` opens the runtime's menu, `F3` its numbers panel.
+
+## How to quit (it matters)
+
+Press **Alt+F4 in the game**, or close the game's own window, and give it a few seconds. Only then does the game
+save the pipelines it compiled and write its settings file.
+
+Do **not** close the black `Play.cmd` window while the game runs. That cuts the game off before it saves, and
+then:
+
+- "SHADERS COMPILING" comes back every session for places you have already been, and
+- the menus stay too big, because the menu-size step has no settings file to write into.
+
+Earlier downloads of this package said that closing the black window closes the game. It does, the wrong way.
 
 ## Stutter: what is made before the game starts
 
@@ -64,7 +78,10 @@ A graphics card with less than 24 GB: read [Which settings file](#which-settings
   needs is known only once the game has drawn that place on your PC. The ones earlier sessions drew with are made
   before the game starts. So the first visit to a place stutters once, and later sessions do not in the places
   you have been. After a new graphics driver, or when the driver's shader cache was emptied, they are made again
-  (minutes).
+  (minutes). After a long session in new places this part can take ten minutes (on the test PC: 2,004 pipelines
+  in 6 minutes, then 4 more to store them).
+- This only works if the game was quit with Alt+F4 ([How to quit](#how-to-quit-it-matters)): a game that was
+  cut off did not save what it compiled, nor the list of what it drew with.
 
 NVIDIA cards: set **Shader Cache Size** to **Unlimited** in the NVIDIA Control Panel (Manage 3D settings). The
 driver keeps pipelines in files of at most that size (4 GB unless raised). A full one keeps nothing new, and the
@@ -101,9 +118,16 @@ shaders once, into `%LOCALAPPDATA%\leonida-merged\cache` (about 2 GB). Your othe
 The game lays out its menus for the size written in its own settings file (`storage\settings\settings.xml` in
 the saves folder). `Play.cmd` writes the size of the picture in use into that file before each start, as the
 original project's script does; the first file is kept beside it as `settings.xml.original`. The first downloads
-of this package left that step out, and every menu came out half again too big at 2560x1440. On a first start
-ever there is no such file yet: leave the game through its own menu once and start again. A build that shares
-the saves folder sees the size too. `LM_KEEP_MENU_SIZE=1` before `Play.cmd` leaves the file alone.
+of this package left that step out, and every menu came out half again too big at 2560x1440.
+
+The game writes that file only when it is quit properly (Alt+F4). Where the saves folder has none yet, `Play.cmd`
+takes a copy of the one another build on the PC has. Where there is none at all (a first start ever), the menus
+are too big for that one session: quit with Alt+F4, start again, and they are right. `Play.cmd` prints one line
+at every start that says what it did (`Menu size: ...`); if menus are still too big, that line and the
+`Saves are read from and written to:` line say why.
+
+A build that shares the saves folder sees the size too. `LM_KEEP_MENU_SIZE=1` before `Play.cmd` leaves the file
+alone.
 
 ## Which settings file
 
