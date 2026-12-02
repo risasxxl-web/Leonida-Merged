@@ -189,6 +189,14 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
   a preload running in its own window is ended and goes on in the launcher's. Only a computer where the game has
   never run is let through (the game's list of its pipelines is written by its first run).
 
+## 2 December 2026, night: the launcher checks for updates while it is open (package)
+
+- Every 15 minutes while it is open (`checkminutes=` in `launcher.ini`) the launcher asks GitHub for the latest
+  release; a newer one shows a green UPDATE TO vX button (and "update: vX" under the version). It cannot be used
+  while the game or the preparation runs. At opening, a newer version is still put in place by itself. "Check for
+  updates now" under the version checks at once. Seen on the build PC: the button appeared for an install marked
+  one version older.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)

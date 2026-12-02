@@ -432,6 +432,7 @@ namespace LeonidaLauncher
         readonly Dictionary<string, Control> pages = new Dictionary<string, Control>();
         readonly List<Button> nav = new List<Button>();
         Label status, gameLabel, versionLabel, shaderStatus;
+        LinkLabel checkLink;
         Button playButton, updateButton, anywayButton;
         TextBox log;
         Process running;
@@ -466,7 +467,9 @@ namespace LeonidaLauncher
                 nav.Add(b); navPanel.Controls.Add(b);
             }
             versionLabel = new Label { Dock = DockStyle.Bottom, Height = 54, ForeColor = Text2, Font = new Font("Segoe UI", 8.5f), TextAlign = ContentAlignment.MiddleCenter, Text = "" };
-            side.Controls.Add(navPanel); side.Controls.Add(versionLabel); side.Controls.Add(sub); side.Controls.Add(title);
+            checkLink = new LinkLabel { Text = "Check for updates now", Dock = DockStyle.Bottom, Height = 26, TextAlign = ContentAlignment.MiddleCenter, LinkColor = Text2, ActiveLinkColor = Text1, Font = new Font("Segoe UI", 8.5f) };
+            checkLink.LinkClicked += (s, e) => StartUpdateCheck(false, true);
+            side.Controls.Add(navPanel); side.Controls.Add(versionLabel); side.Controls.Add(checkLink); side.Controls.Add(sub); side.Controls.Add(title);
             Controls.Add(content); Controls.Add(side);
 
             pages["Play"] = BuildPlay();
@@ -475,7 +478,19 @@ namespace LeonidaLauncher
             pages["Help"] = BuildHelp();
             foreach (var p in pages.Values) { p.Dock = DockStyle.Fill; p.Visible = false; content.Controls.Add(p); }
             ShowPage(pages.ContainsKey(firstPage) ? firstPage : "Play");
-            Shown += (s, e) => { RefreshGame(); if (autoPlay) Play(); else StartUpdateCheck(); };
+            var every = new System.Windows.Forms.Timer();
+            int minutes;
+            if (!int.TryParse(app.Get("checkminutes", "15"), out minutes) || minutes < 1) minutes = 15;
+            every.Interval = minutes * 60000;
+            every.Tick += (s, e) => { StartUpdateCheck(false, false); ShowUpdate(); };
+            Shown += (s, e) =>
+            {
+                RefreshGame();
+                if (autoPlay) { Play(); StartUpdateCheck(false, false); }
+                else if (Environment.GetCommandLineArgs().Contains("--check-now")) StartUpdateCheck(false, true); // for tests: the button, nothing applied
+                else StartUpdateCheck(true, false);
+                every.Start();
+            };
             FormClosing += (s, e) =>
             {
                 if (running != null && !running.HasExited)
@@ -521,6 +536,8 @@ namespace LeonidaLauncher
             anywayButton.Visible = false;
             anywayButton.Click += (s, e) => PlayAnyway(); // not shown: the game never starts before everything is prepared
             updateButton = MakeButton("Update now", false);
+            updateButton.Width = 300;
+            updateButton.Font = new Font("Segoe UI Semibold", 11f);
             updateButton.Visible = false;
             updateButton.Click += (s, e) => DoUpdate();
             log = new TextBox { Multiline = true, ReadOnly = true, ScrollBars = ScrollBars.Vertical, Width = 620, Height = 190, BackColor = Card, ForeColor = Text2, BorderStyle = BorderStyle.None, Font = new Font("Consolas", 8.5f), Margin = new Padding(0, 6, 0, 0) };
@@ -664,34 +681,67 @@ namespace LeonidaLauncher
             if (WindowState == FormWindowState.Minimized) WindowState = FormWindowState.Normal;
             status.Text = "The game has ended.";
             running = null;
-            if (pending != null) DoUpdate();
+            ShowUpdate();
         }
 
         // ---------------------------------------------------------------- update
-        void StartUpdateCheck()
+        bool checking;
+
+        /// <summary>Busy: the game, or a step of the launcher (preparing, playing) is running.</summary>
+        bool Busy()
         {
-            if (app.Get("update", "on").Equals("off", StringComparison.OrdinalIgnoreCase)) return;
+            return app.GameRunning() || (running != null && !running.HasExited) || (preloading != null && !preloading.HasExited);
+        }
+
+        /// <summary>Asks GitHub for the latest release. At opening a newer one is put in place at once (if nothing
+        /// runs); the checks every few minutes while the launcher is open, and the manual one, show the UPDATE button.</summary>
+        void StartUpdateCheck(bool applyNow, bool manual)
+        {
+            if (!manual && app.Get("update", "on").Equals("off", StringComparison.OrdinalIgnoreCase)) return;
+            if (checking) return;
+            checking = true;
+            if (manual) checkLink.Text = "Checking ...";
             new Thread(() =>
             {
                 var r = app.CheckUpdate();
                 BeginInvoke(new Action(() =>
                 {
-                    if (r == null) { versionLabel.Text += "\n(no update check: " + app.LastError + ")"; return; }
-                    if (r.Tag == app.InstalledVersion()) { versionLabel.Text = app.InstalledVersion() + " (latest)" + (app.Name.Length > 0 ? "\n" + app.Name : ""); return; }
-                    pending = r;
-                    if (app.GameRunning() || (running != null && !running.HasExited))
+                    checking = false;
+                    checkLink.Text = "Check for updates now";
+                    if (r == null)
                     {
-                        updateButton.Text = "Update to " + r.Tag + " after the game"; updateButton.Visible = true;
+                        if (manual) checkLink.Text = "No answer from GitHub: " + app.LastError;
                         return;
                     }
-                    DoUpdate();
+                    if (r.Tag == app.InstalledVersion())
+                    {
+                        pending = null; ShowUpdate();
+                        versionLabel.Text = app.InstalledVersion() + " (latest)" + (app.Name.Length > 0 ? "\n" + app.Name : "");
+                        if (manual) checkLink.Text = "You have the latest version";
+                        return;
+                    }
+                    pending = r; ShowUpdate();
+                    if (applyNow && !Busy()) DoUpdate();
                 }));
             }) { IsBackground = true }.Start();
+        }
+
+        /// <summary>The UPDATE button: shown while a newer version is waiting, usable when nothing runs.</summary>
+        void ShowUpdate()
+        {
+            if (pending == null) { updateButton.Visible = false; return; }
+            bool busy = Busy();
+            updateButton.Text = busy ? "Update to " + pending.Tag + " - after the game" : "UPDATE TO " + pending.Tag;
+            updateButton.Enabled = !busy;
+            updateButton.BackColor = busy ? Card : Ok;
+            updateButton.Visible = true;
+            versionLabel.Text = app.InstalledVersion() + "\nupdate: " + pending.Tag + (app.Name.Length > 0 ? "\n" + app.Name : "");
         }
 
         void DoUpdate()
         {
             if (pending == null) return;
+            if (Busy()) { ShowUpdate(); status.Text = "The update waits until the game and the preparation have finished."; return; }
             var r = pending;
             playButton.Enabled = false; updateButton.Visible = false;
             status.Text = "Updating to " + r.Tag + " ...";
@@ -705,7 +755,7 @@ namespace LeonidaLauncher
                     bool restart = msg.EndsWith("|restart");
                     msg = msg.Replace("|restart", "");
                     Say(ok ? "Updated: " + msg : "Not updated: " + msg);
-                    if (ok) pending = null;
+                    if (ok) pending = null; else ShowUpdate();
                     RefreshGame();
                     if (ok && restart)
                     {
