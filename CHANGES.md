@@ -300,6 +300,13 @@ and `darner.exe` built from it in the package. This is the notice of modificatio
 - It counts `darner.exe` as the game running (no update under it), and its preload as a preload.
 - Test switch `--snapshot <file.png> [page]`: draws the window off the screen into a picture.
 
+## 4 December 2026: the game did not start with DLSS, frame generation or ray tracing (package; programs unchanged)
+
+- `merge/package/rt-engine.ps1`: Windows PowerShell gives no exit code for a program started with
+  `Start-Process -PassThru` unless its handle is taken while it runs. A finished `darner.exe preload` therefore read
+  as failed ("ended with code ."), and PLAY stopped with "Not everything is prepared yet, so the game was not
+  started" every time, on every PC. The handle is now taken at the start. A player reported it on a laptop.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)

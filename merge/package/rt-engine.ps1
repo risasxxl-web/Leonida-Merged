@@ -53,6 +53,9 @@ if (-not (Test-Path -LiteralPath $empty)) { [IO.File]::WriteAllText($empty, '') 
 function Run-Darner([string[]]$arguments, [switch]$Low) {
     # (No keyboard input: it asks nothing. Low: below normal priority, for the preload.)
     $p = Start-Process -FilePath $exe -ArgumentList $arguments -WorkingDirectory $here -NoNewWindow -PassThru -RedirectStandardInput $empty
+    # (4 Dec 2026) Without taking the handle while the program runs, Windows PowerShell gives no exit code after it
+    # ends: a finished preload read as failed ("ended with code ."), and PLAY never started the game with Darner.
+    $null = $p.Handle
     if ($Low) { try { $p.PriorityClass = 'BelowNormal' } catch { } }
     $p
 }
