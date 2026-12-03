@@ -24,6 +24,27 @@ goto :prepare
 :first
 set "LM_FIRST=1"
 :prepare
+rem RAY TRACING, DLSS OR FRAME GENERATION ON: the game is started with the package's second program (darner.exe),
+rem which has ray tracing on the card's ray tracing hardware (much faster than leonida.exe's software ray tracing),
+rem DLSS and frame generation; with all three off, leonida.exe is the faster one (the first lines of rt-engine.ps1
+rem say more). Saves and the choices of the F1 menus are shared. A card that cannot do what was chosen, or set
+rem LM_NO_RT_ENGINE=1 before starting: leonida.exe.
+if "%LM_NO_RT_ENGINE%"=="1" goto :ours
+if not exist "%HERE%darner.exe" goto :ours
+if not "%LEONIDA_BVH_BUILDER%"=="1" if "%LEONIDA_MENU_DLSS%"=="" if "%LEONIDA_MENU_FRAMEGEN%"=="" goto :ours
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%rt-engine.ps1" -Check
+if errorlevel 1 goto :ours
+echo.
+echo   TO QUIT THE GAME: press Alt+F4 in the game, or close the game's own window, and give it a few seconds.
+echo   Do NOT close this black window while the game runs.
+echo.
+if defined LM_FIRST echo   First start on this computer: read the lines about the menu size above, then
+if defined LM_FIRST pause
+title Leonida merged build, Darner: quit with Alt+F4 in the game, do NOT close this window
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%rt-engine.ps1" -Play
+if errorlevel 1 if not errorlevel 2 goto :stop
+exit /b 0
+:ours
 rem Then everything that can be made ahead is made, in this one go: every shader of the game is translated (minutes
 rem the first time, seconds after) and the pipelines earlier sessions drew with are made, so the game does not
 rem have to while you play (see the first lines of prepare.ps1). set LM_NO_PREPARE=1 before starting leaves it out.

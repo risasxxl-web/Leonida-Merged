@@ -37,6 +37,35 @@ Read it plainly:
 - It is not a big jump in speed. The graphics card is 93 to 100 % busy in the test scene in every build measured.
 - The second scene's frame rate with the merged build is **not measured yet** (the PC was in use during that run).
 
+## Ray tracing, DLSS and frame generation: the second program (since v2026.12.03.3)
+
+The package also holds `darner.exe`, a build of **Darner** (GPL-3.0-or-later, the same family of runtimes; its full
+source with our changes is in [darner/](darner/)). The launcher starts the game with it when ray tracing, DLSS or
+frame generation is on (its SETTINGS page, or F1), and with `leonida.exe` when all three are off.
+
+Same PC, Series X profile, native 2560x1440, same save and place, 90 s standing, 3 December 2026:
+
+| | leonida.exe, no ray tracing | darner.exe, no ray tracing | leonida.exe, ray tracing | darner.exe, ray tracing |
+|---|---|---|---|---|
+| Frame rate (median) | **22.4 fps** | 18.3 fps | 9.3 fps | **17.6 fps** |
+| Graphics card memory used | 11.8 GB | 15.9 GB | 12.6 GB | 16.5 GB |
+| PC memory used | 17.7 GB | 20.1 GB | 16.5 GB | 20.7 GB |
+| Textures still waiting to load | about 25,000 | about 230 | about 27,000 | about 230 |
+
+- `leonida.exe` does ray tracing in software (the game's own traversal, translated); `darner.exe` hands it to the
+  card's ray tracing hardware (DXR 1.1).
+- **Fixed here: Darner's hardware ray tracing lost the graphics card on an RTX 3090**, within seconds, in every run
+  (6 of 6). Two of its speed steps clashed with ray tracing on that card: the title's buffer copies done on the card,
+  and fetches on the card's separate copy queue. With ray tracing on, both now go the safe way (stage 1, drawing
+  queue); with it off nothing changes. Afterwards 9 of 9 runs held (205 s walking each). The change is in
+  [CHANGES.md](CHANGES.md).
+- **DLSS** needs an NVIDIA RTX card (`leonida.exe`'s own DLSS does not work with the Series X profile).
+  **Frame generation** (twice the frames shown) is AMD's FSR 3 on RTX 20 and 30 cards, NVIDIA's on RTX 40 and later,
+  and runs with DLSS on (DLAA, native resolution, at least). Without ray tracing: 16.9 game frames a second, 31.6
+  shown, at DLAA. **With ray tracing it lost the card in 2 of 3 runs, so it stays off with ray tracing.**
+- NVIDIA's and AMD's files for these are not in this repository or the download: `darner.exe` fetches them once from
+  their makers' own GitHub when they are first needed.
+
 ## How to run it
 
 A graphics card with less than 24 GB: read [Which settings file](#which-settings-file) before step 4.
@@ -242,6 +271,7 @@ original project's `scripts\build-nvidia.ps1` makes when DLSS is left out, and i
 | Path | What |
 |---|---|
 | `d3d12/` | the runtime's full source: the original of 1 December 2026 with the one change |
+| `darner/` | the full source of the package's `darner.exe`: Darner as of its commit `28ef3dd`, with two changes of ours (textures, ray tracing on an RTX 3090; [CHANGES.md](CHANGES.md)) |
 | `CHANGES.md` | the change, in words |
 | `merge/patches/` | the change as a patch against the original file |
 | `merge/package/` | the launchers, settings files and notes that go into the download beside `leonida.exe` |
@@ -257,9 +287,14 @@ a VIctory-Neo-based tree (https://github.com/risasxxl-web/VIctory-RT); it and th
 launchers were written with AI assistance (Claude Code) and measured on the PC described above.
 The interface layer at 1440p (menus the right size) is ported from SlaktarnVI
 (https://github.com/Slaktarn700/SlaktarnVI, GPL-3.0-or-later), where it is Timmybread22's work.
+`darner.exe` and [darner/](darner/) are Darner, the work of everyone in [darner/CREDITS.md](darner/CREDITS.md) and the
+projects its README names; its three texture steps (grey stand-in, blank recheck, held-copy fingerprint) follow
+SlaktarnVI.
 
 Licence: GPL-3.0-or-later, as the original ([LICENSE](LICENSE)). Microsoft's Direct3D 12 runtime is Microsoft's,
-under its own licence, and is not carried here: the package downloads it from Microsoft on your PC.
+under its own licence, and is not carried here: the package downloads it from Microsoft on your PC. NVIDIA's DLSS
+files and AMD's FSR 3 files are theirs, under their licences, and are not carried here either: `darner.exe` fetches
+them from NVIDIA's and AMD's own GitHub on your PC.
 
 Nothing from the game is stored here, in any form. See the original project's rule,
 [d3d12/docs/asset-policy.md](d3d12/docs/asset-policy.md), which this repository follows.

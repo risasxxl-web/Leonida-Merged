@@ -11,6 +11,18 @@ rem It uses the same settings file as Play.cmd: run it again after choosing othe
 call "%~dp0_env.cmd" %1
 if errorlevel 1 goto :stop
 set "LM_PACKAGE=1"
+rem With ray tracing, DLSS or frame generation on, the game is run by the package's second program (darner.exe, see
+rem rt-engine.ps1), which keeps its own shaders and pipelines: those are made instead. Run this once with them on
+rem and once with all three off to have both ready.
+if "%LM_NO_RT_ENGINE%"=="1" goto :ours
+if not exist "%HERE%darner.exe" goto :ours
+if not "%LEONIDA_BVH_BUILDER%"=="1" if "%LEONIDA_MENU_DLSS%"=="" if "%LEONIDA_MENU_FRAMEGEN%"=="" goto :ours
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%rt-engine.ps1" -Check
+if errorlevel 1 goto :ours
+title Preload ALL shaders for Darner (once) - closing this window only pauses it
+powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%rt-engine.ps1" -Preload
+goto :stop
+:ours
 title Preload ALL shaders (once, hours) - closing this window only pauses it
 powershell -NoProfile -ExecutionPolicy Bypass -File "%HERE%preload-all.ps1"
 :stop

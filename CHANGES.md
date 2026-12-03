@@ -258,6 +258,48 @@ and `pipeline.rs` (the exact change is `merge/patches/merge-04-no-compiling-in-p
 - `settings-seriess-1080p-8gb-card.txt` asked for all 1080 lines (1), which can never have started: it now asks for
   0.7. The launcher's choices say which ones Series S turns into 0.7 and offer 0.7.
 
+## 3 December 2026, night: Darner for ray tracing, DLSS and frame generation; a sharp launcher (package; `leonida.exe` as in `v2026.12.03.1`)
+
+**Added:** `darner/`, the full source of Darner (GPL-3.0-or-later) at its commit `28ef3dd`, with two commits of ours,
+and `darner.exe` built from it in the package. This is the notice of modification for it. Changed files:
+
+- **Textures** (`darner/crates/darner-gpu/src/descriptor/host.rs`, `draw.rs`, `host.rs`, `resource.rs`,
+  `texture.rs`, `README.md`), after SlaktarnVI (GPL-3.0-or-later): `DARNER_NEUTRAL_ALPHA` (default 127: the grey
+  stand-in shown while a texture loads is just under half opaque, so cut-out materials drop it instead of showing
+  grey squares); `DARNER_BLANK_RECHECK` (on: a texture still all zeros after its upload is looked at again sooner);
+  `DARNER_HELD_PRINT` (on: a host copy filled from other bytes than the title's is uploaded again).
+- **Ray tracing on an RTX 3090** (`darner/crates/darner-gpu/src/host.rs` `relay_copy`,
+  `darner/crates/darner-gpu/src/host/card_steps.rs` `stage`). With hardware ray tracing on, Darner lost the graphics
+  card (device removed, a fault in the commands sent) within seconds in every run on an RTX 3090. Measured on a 205 s
+  walk: its launcher's defaults (card steps stage 2, relay fetches on the copy queue) were lost nearly every time;
+  either one alone about one run in four to six; stage 1 on the drawing queue held 9 of 9. Now, with ray tracing on
+  (`DARNER_HW_RT=1` or `DARNER_BVH_BUILDER=1`), the relay's fetches go to the drawing queue and the card steps are
+  held at stage 1. `DARNER_RELAY_COPY_RT=1` and `DARNER_CARD_STEPS_RT=1` give the old behaviour back. Ray tracing
+  off: unchanged. Also in these commits: diagnostics only (`DARNER_LAUNCHER` in `play.rs`, host-memory figures in
+  `residency.rs`, skip switches in `hwrt.rs`, a kernel device-state watch in `crash.rs` and `host.rs`).
+
+**Package:**
+
+- `Play.cmd`, `Preload ALL shaders once (takes hours).cmd`: with ray tracing, DLSS or frame generation on, the game
+  is started with `darner.exe` (`rt-engine.ps1`), else with `leonida.exe` as before.
+- `rt-engine.ps1`, `rt-sync.ps1` (new): start `darner.exe` with the shared saves and its own cache under
+  `<home>\rt`, carry the shared choices both ways between the two programs' F1 files, fetch NVIDIA's / AMD's files
+  through `darner.exe get-dlss` / `get-fsr` when first needed, keep frame generation off with ray tracing (2 of 3
+  runs lost the card), and turn FSR 3 on at DLAA on RTX 20 and 30 cards (`DARNER_FSR_FRAMEGEN=1`, as measured).
+- `menu-settings.ps1`: carries what was chosen in `darner.exe`'s F1 menu back first.
+- `README.txt`: the two programs, their numbers, where the files come from.
+
+**Launcher** (`merge/launcher/LeonidaLauncher.cs`):
+
+- **Sharp at any Windows display scaling.** It told Windows nothing about scaling, so Windows drew it at 100 % and
+  stretched the picture (blurry at the default 125 % of a 2560x1440 screen). Now it declares itself DPI-aware and
+  scales its layout (`AutoScaleMode.Dpi`).
+- SETTINGS: **DLSS** (off, DLAA, Quality, Balanced, Performance, Ultra Performance) and **Frame generation** (off,
+  2x), with a line saying which program the next start uses. Saved as `LEONIDA_MENU_DLSS` / `LEONIDA_MENU_FRAMEGEN`
+  in the F1 file.
+- It counts `darner.exe` as the game running (no update under it), and its preload as a preload.
+- Test switch `--snapshot <file.png> [page]`: draws the window off the screen into a picture.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)
@@ -267,6 +309,7 @@ and `pipeline.rs` (the exact change is `merge/patches/merge-04-no-compiling-in-p
   original project's `get-d3d12.ps1` (unchanged)
 - `merge/MEASUREMENTS.md`: what was measured, and how
 - `merge/tools/RunFps.py`: reads the frame-rate lines out of a run's log
+- `darner/`: Darner's source with the two changes above (its own README, CREDITS and LICENSE inside)
 
 Nothing else in `d3d12/` was changed, added or removed: only `residency.rs`, `host/menu.rs`, `pipeline/make.rs`,
 `pipeline/known.rs`, `pipeline/library.rs` and `pipeline.rs` of `d3d12/crates/leonida-gpu/src/`, and `hooks.rs` of

@@ -12,6 +12,7 @@ using System.IO.Compression;
 using System.Linq;
 using System.Management;
 using System.Net;
+using System.Runtime.InteropServices;
 using System.Security.Cryptography;
 using System.Text;
 using System.Text.RegularExpressions;
@@ -22,9 +23,19 @@ namespace LeonidaLauncher
 {
     static class Program
     {
+        // (3 Dec 2026) Without this, Windows draws the window at 100 % and stretches the picture to the screen's
+        // scaling (125 % on a 2560x1440 screen by default): blurry text and edges. With it the window is drawn at
+        // the screen's own scaling; the layout grows with it (MainForm: AutoScaleMode.Dpi).
+        [DllImport("user32.dll")]
+        static extern bool SetProcessDPIAware();
+
+        /// <summary>--snapshot: the window is drawn off the screen into a picture, and nothing is started or checked.</summary>
+        public static bool Snapshot;
+
         [STAThread]
         static int Main(string[] args)
         {
+            try { SetProcessDPIAware(); } catch { }
             ServicePointManager.SecurityProtocol = (SecurityProtocolType)3072; // TLS 1.2
             var app = new App(AppDomain.CurrentDomain.BaseDirectory);
             if (args.Length > 0 && args[0] == "--check-update")
@@ -47,6 +58,25 @@ namespace LeonidaLauncher
             }
             Application.EnableVisualStyles();
             Application.SetCompatibleTextRenderingDefault(false);
+            if (args.Length > 1 && args[0] == "--snapshot")
+            {
+                // For tests: --snapshot <file.png> [page]. Drawn off the screen, out of the taskbar; no update check.
+                Snapshot = true;
+                var f = new MainForm(app, args.Length > 2 ? args[2] : "Play", false);
+                f.StartPosition = FormStartPosition.Manual;
+                f.Location = new Point(-32000, -32000);
+                f.ShowInTaskbar = false;
+                f.Show();
+                Application.DoEvents();
+                using (var bmp = new Bitmap(f.Width, f.Height))
+                {
+                    f.DrawToBitmap(bmp, new Rectangle(Point.Empty, f.Size));
+                    bmp.Save(args[1], System.Drawing.Imaging.ImageFormat.Png);
+                }
+                Console.WriteLine("dpi " + f.DeviceDpiOrSystem() + ", window " + f.Width + "x" + f.Height);
+                f.Close();
+                return 0;
+            }
             string page = args.Length > 1 && args[0] == "--page" ? args[1] : "Play";
             Application.Run(new MainForm(app, page, args.Contains("--play")));
             return 0;
@@ -261,7 +291,7 @@ namespace LeonidaLauncher
             {
                 using (var q = new ManagementObjectSearcher("SELECT ProcessId, ParentProcessId, CommandLine FROM Win32_Process WHERE Name = 'powershell.exe'"))
                     foreach (ManagementObject o in q.Get())
-                        if (((o["CommandLine"] ?? "").ToString()).IndexOf("preload-all.ps1", StringComparison.OrdinalIgnoreCase) >= 0)
+                        if (IsPreload((o["CommandLine"] ?? "").ToString()))
                             foreach (var id in new[] { o["ParentProcessId"], o["ProcessId"] })
                                 try { Process.Start(new ProcessStartInfo("taskkill", "/PID " + id + " /T /F") { CreateNoWindow = true, UseShellExecute = false }).WaitForExit(); } catch { }
             }
@@ -275,19 +305,36 @@ namespace LeonidaLauncher
             {
                 using (var q = new ManagementObjectSearcher("SELECT CommandLine FROM Win32_Process WHERE Name = 'powershell.exe'"))
                     foreach (ManagementObject o in q.Get())
-                        if (((o["CommandLine"] ?? "").ToString()).IndexOf("preload-all.ps1", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+                        if (IsPreload((o["CommandLine"] ?? "").ToString())) return true;
             }
             catch { }
             return false;
         }
 
+        /// <summary>The preload of either program: leonida.exe's (preload-all.ps1) or, with ray tracing on, the ray
+        /// tracing program's (rt-engine.ps1 -Preload).</summary>
+        static bool IsPreload(string commandLine)
+        {
+            if (commandLine.IndexOf("preload-all.ps1", StringComparison.OrdinalIgnoreCase) >= 0) return true;
+            return commandLine.IndexOf("rt-engine.ps1", StringComparison.OrdinalIgnoreCase) >= 0
+                && commandLine.IndexOf("-Preload", StringComparison.OrdinalIgnoreCase) >= 0;
+        }
+
+        /// <summary>The two programs of this package that run the game: leonida.exe, and with ray tracing on darner.exe.</summary>
+        public static readonly string[] Programs = { "leonida", "darner" };
+
+        public bool HasRayTracingProgram { get { return File.Exists(Path.Combine(Dir, "darner.exe")); } }
+
         public bool GameRunning()
         {
-            string mine = Path.Combine(Dir, "leonida.exe");
-            foreach (var p in Process.GetProcessesByName("leonida"))
+            foreach (string name in Programs)
             {
-                try { if (string.Equals(p.MainModule.FileName, mine, StringComparison.OrdinalIgnoreCase)) return true; }
-                catch { return true; } // cannot tell: better not to replace files under it
+                string mine = Path.Combine(Dir, name + ".exe");
+                foreach (var p in Process.GetProcessesByName(name))
+                {
+                    try { if (string.Equals(p.MainModule.FileName, mine, StringComparison.OrdinalIgnoreCase)) return true; }
+                    catch { return true; } // cannot tell: better not to replace files under it
+                }
             }
             return false;
         }
@@ -446,9 +493,14 @@ namespace LeonidaLauncher
         {
             autoPlay = play;
             this.app = app;
+            // Every size below is for 100 % (96 dots an inch); at ResumeLayout, the end of this constructor, the whole
+            // window is scaled to the screen's own setting (Program: SetProcessDPIAware).
+            SuspendLayout();
+            AutoScaleDimensions = new SizeF(96F, 96F);
+            AutoScaleMode = AutoScaleMode.Dpi;
             Text = "Leonida Launcher" + (app.Name.Length > 0 ? " - " + app.Name : "");
-            ClientSize = new Size(900, 560);
-            MinimumSize = new Size(760, 520);
+            ClientSize = new Size(900, 640);
+            MinimumSize = new Size(760, 560);
             BackColor = Bg; ForeColor = Text1;
             Font = new Font("Segoe UI", 10f);
             StartPosition = FormStartPosition.CenterScreen;
@@ -485,6 +537,7 @@ namespace LeonidaLauncher
             every.Tick += (s, e) => { StartUpdateCheck(false, false); ShowUpdate(); };
             Shown += (s, e) =>
             {
+                if (Program.Snapshot) return;
                 RefreshGame();
                 if (autoPlay) { Play(); StartUpdateCheck(false, false); }
                 else if (Environment.GetCommandLineArgs().Contains("--check-now")) StartUpdateCheck(false, true); // for tests: the button, nothing applied
@@ -501,6 +554,14 @@ namespace LeonidaLauncher
             };
             var tidy = Path.Combine(app.Dir, "Leonida Launcher.old.exe");
             try { if (File.Exists(tidy)) File.Delete(tidy); } catch { }
+            ResumeLayout(false);
+            PerformLayout();
+        }
+
+        /// <summary>The dots per inch the window is drawn at (for the test switch --snapshot).</summary>
+        public int DeviceDpiOrSystem()
+        {
+            using (var g = CreateGraphics()) return (int)Math.Round(g.DpiX);
         }
 
         void ShowPage(string name)
@@ -660,7 +721,7 @@ namespace LeonidaLauncher
             watch.Tick += (s, e) =>
             {
                 if (running == null || running.HasExited) { watch.Stop(); return; }
-                foreach (var p in Process.GetProcessesByName("leonida"))
+                foreach (var p in App.Programs.SelectMany(name => Process.GetProcessesByName(name)))
                     if (p.MainWindowHandle != IntPtr.Zero)
                     {
                         playButton.Text = "PLAYING";
@@ -767,9 +828,22 @@ namespace LeonidaLauncher
         }
 
         // ---------------------------------------------------------------- Settings
-        ComboBox presetBox, scaleBox, capBox;
+        ComboBox presetBox, scaleBox, capBox, dlssBox, fgBox;
         CheckBox fpsBox, fullBox, rtBox, nvidiaBox;
-        Label savedNote;
+        Label savedNote, engineNote;
+        // (3 Dec 2026) DLSS and frame generation. leonida.exe has no DLSS that works with the Series X profile (its
+        // DLSS path leaves the world unlit), so these run with the package's second program, darner.exe, as ray
+        // tracing does (rt-engine.ps1). Darner's names; kept in the F1 file as LEONIDA_MENU_DLSS / _FRAMEGEN.
+        static readonly string[][] DlssModes =
+        {
+            new[] { "off", "Off - native resolution, sharpest" },
+            new[] { "dlaa", "DLAA - native resolution, smoother edges" },
+            new[] { "quality", "Quality - lower resolution, faster" },
+            new[] { "balanced", "Balanced - lower still" },
+            new[] { "performance", "Performance - half the lines" },
+            new[] { "ultraperformance", "Ultra Performance - fastest, softest" },
+        };
+        static readonly string[][] FrameGens = { new[] { "0", "Off" }, new[] { "2", "On - twice the frames shown" } };
         // (3 Dec 2026) Series S stops the game at start above 0.7: the start scripts use 0.7 there (menu-settings.ps1).
         static readonly string[][] Scales = { new[] { "1", "Native - sharpest (Series S: 0.7)" }, new[] { "0.75", "0.75 (Series S: 0.7)" }, new[] { "0.7", "0.7 - most for Series S" }, new[] { "0.6667", "0.667" }, new[] { "0.5", "0.5 - fastest" } };
         static readonly string[][] Caps = { new[] { "", "Game's own (60)" }, new[] { "30", "30" }, new[] { "60", "60" }, new[] { "120", "120" }, new[] { "0", "None" } };
@@ -787,16 +861,26 @@ namespace LeonidaLauncher
             capBox = Combo(Caps.Select(c => c[1]));
             fpsBox = Check("Show the frame rate at the top");
             fullBox = Check("Full screen (no border)");
-            rtBox = Check("Ray tracing - experimental: very slow, picture faults");
+            // With the ray tracing program in the folder (darner.exe) the game is started with it while this is on.
+            rtBox = Check(app.HasRayTracingProgram
+                ? "Ray tracing (on the card's ray tracing hardware)"
+                : "Ray tracing - experimental: very slow, picture faults");
             nvidiaBox = Check("Use the NVIDIA card (laptops with two graphics chips)");
+            dlssBox = Combo(DlssModes.Select(d => d[1]));
+            fgBox = Combo(FrameGens.Select(f => f[1]));
+            dlssBox.Enabled = fgBox.Enabled = app.HasRayTracingProgram;
             Row(grid, "Graphics", presetBox);
             Row(grid, "Render scale", scaleBox);
             Row(grid, "Frame rate limit", capBox);
+            Row(grid, "DLSS (NVIDIA RTX)", dlssBox);
+            Row(grid, "Frame generation", fgBox);
             Row(grid, "", fpsBox);
             Row(grid, "", fullBox);
             Row(grid, "", nvidiaBox);
             Row(grid, "", rtBox);
             page.Controls.Add(grid);
+            engineNote = Note("", 620);
+            page.Controls.Add(engineNote);
             savedNote = Note("", 620);
             var reset = MakeButton("Reset to the defaults", false);
             reset.Click += (s, e) => { app.ResetMenu(); LoadSettings(); savedNote.Text = "Back to the defaults of the graphics choice above."; };
@@ -807,6 +891,15 @@ namespace LeonidaLauncher
             fpsBox.CheckedChanged += (s, e) => { if (!loading) { app.SetMenuValue("LEONIDA_FPS_LINE", fpsBox.Checked ? "1" : "0"); Saved(); } };
             fullBox.CheckedChanged += (s, e) => { if (!loading) { app.SetMenuValue("LEONIDA_FULLSCREEN", fullBox.Checked ? "1" : "0"); Saved(); } };
             rtBox.CheckedChanged += (s, e) => { if (!loading) { app.SetMenuValue("LEONIDA_BVH_BUILDER", rtBox.Checked ? "1" : ""); Saved(); } };
+            dlssBox.SelectedIndexChanged += (s, e) => { if (!loading) { app.SetMenuValue("LEONIDA_MENU_DLSS", DlssModes[dlssBox.SelectedIndex][0]); Saved(); } };
+            fgBox.SelectedIndexChanged += (s, e) =>
+            {
+                if (loading) return;
+                app.SetMenuValue("LEONIDA_MENU_FRAMEGEN", FrameGens[fgBox.SelectedIndex][0]);
+                // (leonida.exe's F1 "FSR 3 FRAME GEN" asks for it too: off here turns that off as well.)
+                if (fgBox.SelectedIndex == 0) app.SetMenuValue("LEONIDA_FSR_FRAMEGEN", null);
+                Saved();
+            };
             nvidiaBox.CheckedChanged += (s, e) => { if (!loading) { app.SetMenuValue("LEONIDA_ADAPTER", nvidiaBox.Checked ? "NVIDIA" : ""); Saved(); } };
             return page;
         }
@@ -826,7 +919,26 @@ namespace LeonidaLauncher
             g.Controls.Add(c);
         }
 
-        void Saved() { savedNote.Text = "Saved. Applies from the next start."; savedNote.ForeColor = Ok; RefreshGame(); }
+        void Saved() { savedNote.Text = "Saved. Applies from the next start."; savedNote.ForeColor = Ok; ShowEngine(); RefreshGame(); }
+
+        /// <summary>Which program the next start uses, as Play.cmd and rt-engine.ps1 decide it.</summary>
+        void ShowEngine()
+        {
+            if (!app.HasRayTracingProgram)
+            {
+                engineNote.Text = "DLSS and frame generation need darner.exe in this launcher's folder (it comes with the download).";
+                return;
+            }
+            bool rt = rtBox.Checked, dlss = dlssBox.SelectedIndex > 0, fg = fgBox.SelectedIndex > 0;
+            var t = new StringBuilder();
+            if (rt || dlss || fg)
+                t.Append("The next start uses Darner, the package's second program: it has DLSS, frame generation and ray tracing on the card's ray tracing hardware. ");
+            else
+                t.Append("The next start uses Leonida, the faster program without DLSS, frame generation or ray tracing. ");
+            if (fg && rt) t.Append("Frame generation stays off while ray tracing is on (the two together lost the graphics card on an RTX 3090). ");
+            else if (fg && dlssBox.SelectedIndex <= 1) t.Append("Frame generation runs with DLAA at native resolution. ");
+            engineNote.Text = t.ToString().Trim();
+        }
 
         void LoadSettings()
         {
@@ -845,7 +957,14 @@ namespace LeonidaLauncher
                 fullBox.Checked = app.Value("LEONIDA_FULLSCREEN") == "1";
                 rtBox.Checked = app.Value("LEONIDA_BVH_BUILDER") == "1";
                 nvidiaBox.Checked = app.Value("LEONIDA_ADAPTER").Length > 0;
+                string dlss = app.Value("LEONIDA_MENU_DLSS");
+                int di = Array.FindIndex(DlssModes, d => d[0] == dlss);
+                dlssBox.SelectedIndex = di >= 0 ? di : 0;
+                string fg = app.Value("LEONIDA_MENU_FRAMEGEN");
+                bool fgOn = fg.Length > 0 ? fg != "0" && fg != "1" : app.Value("LEONIDA_FSR_FRAMEGEN") == "1";
+                fgBox.SelectedIndex = fgOn ? 1 : 0;
                 savedNote.Text = "";
+                ShowEngine();
             }
             finally { loading = false; }
         }

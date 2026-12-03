@@ -5,6 +5,24 @@ What this is
   Leonida's Direct3D 12 runtime (source of 1 December 2026, GPL-3.0-or-later) with one change: it gives memory back
   to the PC when the PC runs low (see CHANGES.md in the repository). Built from the source in the repository this
   package came from. It contains no game files. You need your own copy of the game.
+  Since v2026.12.03.3 it also holds darner.exe, a build of Darner (GPL-3.0-or-later, the same family), for ray
+  tracing on the card's ray tracing hardware, DLSS and frame generation (see "Two programs" below).
+
+Two programs: which one runs
+  leonida.exe   ray tracing, DLSS and frame generation all off. The faster one without them.
+  darner.exe    any of the three on (launcher SETTINGS page, or the F1 menu).
+  Measured on the test PC (RTX 3090, Series X detail, 2560x1440, same save and place, 3 December 2026):
+                                 leonida.exe    darner.exe
+    no ray tracing               22.4 fps       18.3 fps
+    ray tracing                   9.3 fps       17.6 fps (on the card's ray tracing hardware)
+    textures still loading       about 25,000   about 230
+  - DLSS needs an NVIDIA RTX card. Frame generation (twice the frames shown) is AMD's FSR 3 on RTX 20 and 30
+    cards, NVIDIA's on RTX 40 and later; it runs with DLSS on, DLAA (native resolution) at least.
+  - Frame generation stays off while ray tracing is on: the two together lost the graphics card in 2 of 3 runs.
+  - NVIDIA's and AMD's files for these are not in this package: darner.exe fetches them once from NVIDIA's and
+    AMD's own GitHub the first time they are needed (about 70 and 30 MB, under their makers' licences).
+  - Saves are shared. Darner keeps its own shader cache in the launcher's home folder, under rt\: its first
+    start prepares its own shaders (long, once, like the other program's).
 
 Start here
   1. Unpack this folder anywhere OUTSIDE a synced folder (OneDrive, Dropbox).
@@ -14,8 +32,8 @@ Start here
        - It gets the game's shaders and pipelines ready before each start (minutes the very first time,
          seconds after), with the progress in its window.
        - SETTINGS page: the graphics choice for your card (Series X detail at 2560x1440 for big cards, Series S
-         detail for 8 GB cards), render scale, frame rate limit, full screen, and so on. The game's F1 menu
-         changes the same settings.
+         detail for 8 GB cards), render scale, frame rate limit, DLSS, frame generation, ray tracing, full
+         screen, and so on. The game's F1 menu changes the same settings.
        - It looks for a newer version on GitHub each time it opens and puts it in place by itself (never while
          the game runs). Your game path and settings are kept.
   3. QUIT THE GAME WITH ALT+F4 IN THE GAME (see the next lines).
@@ -143,15 +161,16 @@ The F1 menu: what you choose there is kept now
     - SAVE AND RESTART NOW starts the game again with the changes.
     - RESET ALL TO PLAY DEFAULTS drops everything saved there. LM_NO_MENU_FILE=1 before Play.cmd leaves the
       saved choices out for one start.
-    - Not in this build: DLSS and DLSS frame generation (a choice of them is left off, and the window says
-      so). FSR 3 frame generation needs AMD's two FidelityFX DLLs in amd-sdk\FidelityFX\bin in this folder.
+    - leonida.exe's F1 menu shows DLSS as not in this build: choose DLSS and frame generation on the launcher's
+      SETTINGS page (they run with darner.exe, see "Two programs"). darner.exe's F1 menu has them too.
       SMOOTH MOTION does nothing here.
     - Series X with UPSCALE set to stretch is experimental in the runtime (the world comes out unlit).
   The menu's saving is tested by the runtime's own unit test; the start script's part with a stand-in for the
   runtime. Neither was seen in the game by us.
 
 Things to know
-  - No file here uses DLSS or frame generation. All ask for full screen (LEONIDA_FULLSCREEN=0 for a window).
+  - No settings file here turns DLSS or frame generation on (the SETTINGS page does). All ask for full screen
+    (LEONIDA_FULLSCREEN=0 for a window).
     The Series X files draw 2560x1440; for another screen change LEONIDA_OUTPUT.
   - A laptop with two graphics chips: add a line LEONIDA_ADAPTER=NVIDIA (any part of the card's name) to the
     settings file in use, so the runtime does not start on the built-in chip.

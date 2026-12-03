@@ -16,6 +16,19 @@ function Now($name) { if ($set.Contains($name)) { "$($set[$name])" } else { "$([
 function Drop($name) { if (Now $name) { $set[$name] = '' } }
 
 $file = $env:LEONIDA_MENU_FILE
+# With ray tracing on, another program of this package runs the game (rt-engine.ps1 says why), with its own F1 menu
+# and its own file. What was chosen there since the last start goes into the menu file first (rt-sync.ps1), so
+# that it holds whichever program runs next: switching ray tracing off there brings leonida.exe back.
+$rtSync = Join-Path $PSScriptRoot 'rt-sync.ps1'
+if ($env:LM_NO_MENU_FILE -ne '1' -and $file -and $env:LM_HOME -and (Test-Path -LiteralPath $rtSync)) {
+    try {
+        . $rtSync
+        $carried = Sync-RtBack $env:LM_HOME $file
+        if ($carried.Count) { Say "Chosen in the ray tracing program's F1 menu, carried over: $($carried -join ', ')" }
+    } catch {
+        Say "The choices saved by the ray tracing program could not be carried over: $_"
+    }
+}
 $saved = @()
 if ($env:LM_NO_MENU_FILE -ne '1' -and $file -and (Test-Path -LiteralPath $file)) {
     # Where the files are, and how the menu starts the game again, are the launcher's to set, not the menu file's.
@@ -49,6 +62,13 @@ if ((Now 'LEONIDA_UPSCALE') -eq 'dlss') {
 if (Now 'LEONIDA_FRAME_GEN') {
     Drop 'LEONIDA_FRAME_GEN'
     Say "F1 menu: DLSS frame generation needs NVIDIA's Streamline files, which this build does not have: left off."
+}
+# (3 Dec 2026) FSR 3 FRAME GEN chosen in leonida.exe's F1 menu: this package runs frame generation with darner.exe
+# (rt-engine.ps1), which fetches AMD's files itself. It is passed on as the launcher's frame generation choice, unless
+# the launcher's Settings page set one.
+if ((Now 'LEONIDA_FSR_FRAMEGEN') -eq '1' -and -not (Now 'LEONIDA_MENU_FRAMEGEN') -and (Test-Path -LiteralPath (Join-Path $PSScriptRoot 'darner.exe'))) {
+    $set['LEONIDA_MENU_FRAMEGEN'] = '2'
+    Say 'F1 menu: FSR 3 FRAME GEN is on: the game runs with Darner, the package program that has frame generation.'
 }
 if ((Now 'LEONIDA_FSR_FRAMEGEN') -eq '1') {
     $fsrDir = Now 'LEONIDA_FIDELITYFX_DIR'
