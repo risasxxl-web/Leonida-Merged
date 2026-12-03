@@ -36,6 +36,14 @@ const PIPELINES: &str = "known-pipelines.bin";
 /// Stages by their number in the files.
 const STAGES: [&str; 8] =
     ["vertex", "pixel", "domain", "hull", "geometry", "compute", "amplification", "mesh"];
+/// MERGE (3 Dec 2026): in a pipeline's entry, a pixel shader in the form for draws under the console's
+/// sample mask (`Shader::masked`) has this bit on its stage's number, and after its hash the form's
+/// position row (four bytes, `u32::MAX`: none). Its pipeline (the title's pipeline's masked twin) is
+/// made by the runtime at the first draw under a mask, and was never written down: `leonida warm` did
+/// not make it, and every one met in a run was compiled there, on the drawing thread, one to two
+/// seconds each (a player, 3 Dec 2026: "i JUST ran the suposedly latest build of the .exe and it STILL
+/// compiles": 26 of them in three minutes). Runs before this read no such stage and leave the entry out.
+const MASKED: u8 = 0x80;
 
 /// `LEONIDA_PIPELINE_BOOK=1`: the pipelines the title creates are kept.
 fn on() -> bool {
@@ -105,8 +113,11 @@ pub(super) fn note(key: &str, shaders: &[Arc<Shader>], graphics: Option<&Graphic
     for s in shaders {
         let hash = *blake3::hash(&s.container).as_bytes();
         let stage = STAGES.iter().position(|&x| x == s.stage).unwrap_or(0) as u8;
-        entry.push(stage);
+        entry.push(if s.mask.is_some() { stage | MASKED } else { stage });
         entry.extend(hash);
+        if let Some(mask) = s.mask {
+            entry.extend(mask.position_row.unwrap_or(u32::MAX).to_le_bytes());
+        }
         if book.shaders.insert(hash) {
             let new = &mut book.new[0];
             new.push(stage);
@@ -331,7 +342,15 @@ fn parse(
         rest = after;
         let mut hash = [0; 32];
         hash.copy_from_slice(&head[1..]);
-        shaders.push(super::shader(STAGES.get(usize::from(head[0]))?, &read(&hash)?));
+        let shader = super::shader(STAGES.get(usize::from(head[0] & !MASKED))?, &read(&hash)?);
+        if head[0] & MASKED == 0 {
+            shaders.push(shader);
+            continue;
+        }
+        let (row, after) = rest.split_first_chunk::<4>()?;
+        rest = after;
+        let row = u32::from_le_bytes(*row);
+        shaders.push(shader.masked(leonida_shader::emit::PixelMask { position_row: (row != u32::MAX).then_some(row) }));
     }
     let (&graphics, rest) = rest.split_first()?;
     let g = match graphics {

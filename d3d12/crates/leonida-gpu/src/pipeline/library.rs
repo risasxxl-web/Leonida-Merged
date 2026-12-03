@@ -69,6 +69,62 @@ pub(super) fn folder() -> Option<PathBuf> {
     DIR.get().cloned()
 }
 
+/// MERGE (3 Dec 2026): the keys the preparation before the run put into the pipeline library for this
+/// translation and driver (`library-done.txt`, which `leonida warm` writes: a fingerprint and a key a
+/// line). `None` without the library's file, without that list, or with none for this fingerprint (no
+/// preparation for this translation and driver has run): pipelines are then made in play, as before.
+/// Asked at draws only, when the host device is up (the fingerprint has the driver's version).
+fn prepared_keys() -> Option<&'static HashSet<String>> {
+    static KEYS: OnceLock<Option<HashSet<String>>> = OnceLock::new();
+    KEYS.get_or_init(|| {
+        let dir = DIR.get()?;
+        if !dir.join("host-pipelines.bin").exists() {
+            return None;
+        }
+        let text = std::fs::read_to_string(dir.join("library-done.txt")).ok()?;
+        let fingerprint = super::known::fingerprint();
+        let keys: HashSet<String> = text
+            .lines()
+            .filter_map(|l| l.split_once(' '))
+            .filter(|(of, _)| *of == fingerprint)
+            .map(|(_, key)| key.trim().to_owned())
+            .collect();
+        tracing::info!(prepared = keys.len(), %fingerprint, "pipelines the preparation put into the pipeline library");
+        (!keys.is_empty()).then_some(keys)
+    })
+    .as_ref()
+}
+
+/// MERGE (3 Dec 2026): a pipeline the driver compiled, begun at `began` (`why`: not in the library, or not
+/// kept there), logged when it took 50 ms or more (a pipeline the driver has in its own cache takes a few):
+/// the first 100 each, then every 100th, with how many the library loaded so far. What the game compiles
+/// while it runs is then in its log, not guessed (a player, 3 Dec 2026: "it STILL compiles").
+fn note_compiled(why: &str, name: &str, began: std::time::Instant) {
+    static SLOW: AtomicU64 = AtomicU64::new(0);
+    let ms = began.elapsed().as_secs_f64() * 1e3;
+    if ms < 50.0 {
+        return;
+    }
+    let n = SLOW.fetch_add(1, Ordering::Relaxed) + 1;
+    if n <= 100 || n % 100 == 0 {
+        let label = LABEL.with(|l| l.borrow().clone());
+        tracing::info!(
+            ms = format!("{ms:.0}"),
+            compiled_50ms_or_more = n,
+            loaded_from_library = LOADED.load(Ordering::Relaxed),
+            name,
+            shaders = %label,
+            "a pipeline was compiled by the driver ({why})"
+        );
+    }
+}
+
+/// MERGE (3 Dec 2026): whether the preparation put the pipeline `key` into the library ([`prepared_keys`]);
+/// `None` when there was no preparation to go by.
+pub(crate) fn prepared(key: &str) -> Option<bool> {
+    prepared_keys().map(|keys| keys.contains(key))
+}
+
 /// Host pipelines created, loaded from the library, and title pipelines
 /// started at creation, since the start.
 pub(crate) static MADE: AtomicU64 = AtomicU64::new(0);
@@ -578,7 +634,10 @@ pub(crate) fn pipeline(
 ) -> windows::core::Result<ID3D12PipelineState> {
     let Some((name, library)) = name.and_then(|name| library().map(|library| (name, library))) else {
         MADE.fetch_add(1, Ordering::Relaxed);
-        return create();
+        let began = std::time::Instant::now();
+        let made = create();
+        note_compiled("outside the library", "", began);
+        return made;
     };
     let wide = HSTRING::from(name);
     let began = std::time::Instant::now();
@@ -609,6 +668,7 @@ pub(crate) fn pipeline(
         create()?
     };
     MADE.fetch_add(1, Ordering::Relaxed);
+    note_compiled("the library did not load it", name, began);
     crate::host::trail(|| {
         let label = LABEL.with(|l| l.borrow().clone());
         format!(

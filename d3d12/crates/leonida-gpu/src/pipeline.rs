@@ -809,7 +809,12 @@ pub(crate) fn host_pipeline_masked<'a>(this: This, bound: &host::TargetFormats) 
                     let mut shaders = p.shaders.clone();
                     shaders[ps?] = shaders[ps?].masked(leonida_shader::emit::PixelMask { position_row });
                     let graphics = p.host.graphics.as_deref().map(|g| Box::new(g.clone()));
-                    Some(Arc::new(make::Pending::new(shaders, graphics)))
+                    let twin = Arc::new(make::Pending::new(shaders.clone(), graphics));
+                    // MERGE (3 Dec 2026): written down like the title's own pipelines (`known::MASKED`), so
+                    // that the preparation before the next run puts it into the pipeline library.
+                    #[cfg(windows)]
+                    known::note(twin.key(), &shaders, twin.graphics.as_deref());
+                    Some(twin)
                 })
                 .as_ref()?
         }

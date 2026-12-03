@@ -1,0 +1,276 @@
+--- a/d3d12/crates/leonida-gpu/src/pipeline/known.rs
++++ b/d3d12/crates/leonida-gpu/src/pipeline/known.rs
+@@ -36,6 +36,14 @@
+ /// Stages by their number in the files.
+ const STAGES: [&str; 8] =
+     ["vertex", "pixel", "domain", "hull", "geometry", "compute", "amplification", "mesh"];
++/// MERGE (3 Dec 2026): in a pipeline's entry, a pixel shader in the form for draws under the console's
++/// sample mask (`Shader::masked`) has this bit on its stage's number, and after its hash the form's
++/// position row (four bytes, `u32::MAX`: none). Its pipeline (the title's pipeline's masked twin) is
++/// made by the runtime at the first draw under a mask, and was never written down: `leonida warm` did
++/// not make it, and every one met in a run was compiled there, on the drawing thread, one to two
++/// seconds each (a player, 3 Dec 2026: "i JUST ran the suposedly latest build of the .exe and it STILL
++/// compiles": 26 of them in three minutes). Runs before this read no such stage and leave the entry out.
++const MASKED: u8 = 0x80;
+ 
+ /// `LEONIDA_PIPELINE_BOOK=1`: the pipelines the title creates are kept.
+ fn on() -> bool {
+@@ -105,8 +113,11 @@
+     for s in shaders {
+         let hash = *blake3::hash(&s.container).as_bytes();
+         let stage = STAGES.iter().position(|&x| x == s.stage).unwrap_or(0) as u8;
+-        entry.push(stage);
++        entry.push(if s.mask.is_some() { stage | MASKED } else { stage });
+         entry.extend(hash);
++        if let Some(mask) = s.mask {
++            entry.extend(mask.position_row.unwrap_or(u32::MAX).to_le_bytes());
++        }
+         if book.shaders.insert(hash) {
+             let new = &mut book.new[0];
+             new.push(stage);
+@@ -331,7 +342,15 @@
+         rest = after;
+         let mut hash = [0; 32];
+         hash.copy_from_slice(&head[1..]);
+-        shaders.push(super::shader(STAGES.get(usize::from(head[0]))?, &read(&hash)?));
++        let shader = super::shader(STAGES.get(usize::from(head[0] & !MASKED))?, &read(&hash)?);
++        if head[0] & MASKED == 0 {
++            shaders.push(shader);
++            continue;
++        }
++        let (row, after) = rest.split_first_chunk::<4>()?;
++        rest = after;
++        let row = u32::from_le_bytes(*row);
++        shaders.push(shader.masked(leonida_shader::emit::PixelMask { position_row: (row != u32::MAX).then_some(row) }));
+     }
+     let (&graphics, rest) = rest.split_first()?;
+     let g = match graphics {
+--- a/d3d12/crates/leonida-gpu/src/pipeline/library.rs
++++ b/d3d12/crates/leonida-gpu/src/pipeline/library.rs
+@@ -69,6 +69,62 @@
+     DIR.get().cloned()
+ }
+ 
++/// MERGE (3 Dec 2026): the keys the preparation before the run put into the pipeline library for this
++/// translation and driver (`library-done.txt`, which `leonida warm` writes: a fingerprint and a key a
++/// line). `None` without the library's file, without that list, or with none for this fingerprint (no
++/// preparation for this translation and driver has run): pipelines are then made in play, as before.
++/// Asked at draws only, when the host device is up (the fingerprint has the driver's version).
++fn prepared_keys() -> Option<&'static HashSet<String>> {
++    static KEYS: OnceLock<Option<HashSet<String>>> = OnceLock::new();
++    KEYS.get_or_init(|| {
++        let dir = DIR.get()?;
++        if !dir.join("host-pipelines.bin").exists() {
++            return None;
++        }
++        let text = std::fs::read_to_string(dir.join("library-done.txt")).ok()?;
++        let fingerprint = super::known::fingerprint();
++        let keys: HashSet<String> = text
++            .lines()
++            .filter_map(|l| l.split_once(' '))
++            .filter(|(of, _)| *of == fingerprint)
++            .map(|(_, key)| key.trim().to_owned())
++            .collect();
++        tracing::info!(prepared = keys.len(), %fingerprint, "pipelines the preparation put into the pipeline library");
++        (!keys.is_empty()).then_some(keys)
++    })
++    .as_ref()
++}
++
++/// MERGE (3 Dec 2026): a pipeline the driver compiled, begun at `began` (`why`: not in the library, or not
++/// kept there), logged when it took 50 ms or more (a pipeline the driver has in its own cache takes a few):
++/// the first 100 each, then every 100th, with how many the library loaded so far. What the game compiles
++/// while it runs is then in its log, not guessed (a player, 3 Dec 2026: "it STILL compiles").
++fn note_compiled(why: &str, name: &str, began: std::time::Instant) {
++    static SLOW: AtomicU64 = AtomicU64::new(0);
++    let ms = began.elapsed().as_secs_f64() * 1e3;
++    if ms < 50.0 {
++        return;
++    }
++    let n = SLOW.fetch_add(1, Ordering::Relaxed) + 1;
++    if n <= 100 || n % 100 == 0 {
++        let label = LABEL.with(|l| l.borrow().clone());
++        tracing::info!(
++            ms = format!("{ms:.0}"),
++            compiled_50ms_or_more = n,
++            loaded_from_library = LOADED.load(Ordering::Relaxed),
++            name,
++            shaders = %label,
++            "a pipeline was compiled by the driver ({why})"
++        );
++    }
++}
++
++/// MERGE (3 Dec 2026): whether the preparation put the pipeline `key` into the library ([`prepared_keys`]);
++/// `None` when there was no preparation to go by.
++pub(crate) fn prepared(key: &str) -> Option<bool> {
++    prepared_keys().map(|keys| keys.contains(key))
++}
++
+ /// Host pipelines created, loaded from the library, and title pipelines
+ /// started at creation, since the start.
+ pub(crate) static MADE: AtomicU64 = AtomicU64::new(0);
+@@ -578,7 +634,10 @@
+ ) -> windows::core::Result<ID3D12PipelineState> {
+     let Some((name, library)) = name.and_then(|name| library().map(|library| (name, library))) else {
+         MADE.fetch_add(1, Ordering::Relaxed);
+-        return create();
++        let began = std::time::Instant::now();
++        let made = create();
++        note_compiled("outside the library", "", began);
++        return made;
+     };
+     let wide = HSTRING::from(name);
+     let began = std::time::Instant::now();
+@@ -609,6 +668,7 @@
+         create()?
+     };
+     MADE.fetch_add(1, Ordering::Relaxed);
++    note_compiled("the library did not load it", name, began);
+     crate::host::trail(|| {
+         let label = LABEL.with(|l| l.borrow().clone());
+         format!(
+--- a/d3d12/crates/leonida-gpu/src/pipeline/make.rs
++++ b/d3d12/crates/leonida-gpu/src/pipeline/make.rs
+@@ -59,6 +59,9 @@
+     /// formats bound at a draw ([`for_formats`]): a chain, one link per set.
+     pub(crate) formats: TargetFormats,
+     variant: OnceLock<Arc<Pending>>,
++    /// MERGE (3 Dec 2026): whether a draw went out without it because it was not prepared ([`may_make`]),
++    /// logged once.
++    passed_over: AtomicBool,
+ }
+ 
+ fn named(shaders: &[Arc<Shader>], name: &[u8]) -> bool {
+@@ -188,6 +191,7 @@
+             used: AtomicBool::new(false),
+             waited_us: AtomicU64::new(0),
+             asked: AtomicU8::new(0),
++            passed_over: AtomicBool::new(false),
+         }
+     }
+ 
+@@ -199,7 +203,19 @@
+         self.make_with(|| {
+             let began = Instant::now();
+             let made = HostPipeline::new(&self.shaders, self.graphics.as_deref());
+-            super::library::note_time(&self.key, began.elapsed().as_millis() as u64);
++            let ms = began.elapsed().as_millis() as u64;
++            super::library::note_time(&self.key, ms);
++            // MERGE (3 Dec 2026): what a slow one waited for is told apart in the log: a compile has a line
++            // of its own (`library::note_compiled`), a load from the library none.
++            if ms >= 300 {
++                tracing::info!(
++                    key = %self.key,
++                    ms,
++                    masked = self.shaders.iter().any(|s| s.mask.is_some()),
++                    thread = ?std::thread::current().name(),
++                    "a pipeline took 300 ms or more to make"
++                );
++            }
+             made
+         });
+     }
+@@ -341,7 +357,12 @@
+ 
+ /// A draw asked for `p`, which is not made yet: counted once. Counted before the state changes, so
+ /// that [`note_made`] never takes away what was not added.
++/// MERGE (3 Dec 2026): not one the preparation put into the pipeline library: that is being loaded, not
++/// compiled (at every start some hundreds wait 2 to 3 s together while the library's file is opened).
+ fn note_asked(p: &Pending) {
++    if super::library::prepared(&p.key) == Some(true) {
++        return;
++    }
+     ASKED.fetch_add(1, Ordering::Relaxed);
+     if p.asked.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Relaxed).is_err() {
+         ASKED.fetch_sub(1, Ordering::Relaxed);
+@@ -372,11 +393,53 @@
+ #[cold]
+ pub(crate) fn for_formats<'a>(p: &'a Arc<Pending>, bound: &TargetFormats) -> Option<&'a HostPipeline> {
+     match p.graphics.as_deref() {
+-        Some(g) if variants_on() => ready(variant(p, g, &super::host::formats_for(&p.formats, bound))),
++        Some(g) if variants_on() => {
++            let made_again = variant(p, g, &super::host::formats_for(&p.formats, bound));
++            if may_make(made_again, "made again for the render target formats bound at its draw") {
++                ready(made_again)
++            } else {
++                ready(p)
++            }
++        }
+         _ => ready(p),
+     }
+ }
+ 
++/// `LEONIDA_PLAY_COMPILE=1`: pipelines the runtime makes itself at a draw are compiled there when the
++/// preparation did not make them ([`may_make`]), as before 3 Dec 2026.
++fn play_compile() -> bool {
++    static ON: OnceLock<bool> = OnceLock::new();
++    *ON.get_or_init(|| std::env::var_os("LEONIDA_PLAY_COMPILE").is_some_and(|v| v == "1"))
++}
++
++/// Pipelines a draw went out without because the preparation had not made them ([`may_make`]).
++pub(crate) static PASSED_OVER: AtomicU64 = AtomicU64::new(0);
++
++/// MERGE (3 Dec 2026): whether `p`, a pipeline the runtime makes itself at a draw (`what`: one made again
++/// for the formats bound there, or a masked twin), may be made now. Yes if the preparation before the run
++/// put it into the pipeline library (it is loaded from there) or there was no preparation to go by
++/// (`super::library::prepared`). If not, it is not compiled while the game runs: the draw goes out with
++/// the title's own pipeline (as with `LEONIDA_TARGET_VARIANTS=0` or `LEONIDA_SAMPLE_MASK=0`), and the
++/// next preparation makes it, for it was written down at its creation (`super::known::note`).
++/// Those were compiled on the drawing thread, one to two seconds each (a player, 2 Dec 2026: no compiling
++/// while the game is running, ever; 3 Dec: "it STILL compiles").
++fn may_make(p: &Pending, what: &str) -> bool {
++    if p.made.get().is_some() || play_compile() || super::library::prepared(&p.key) != Some(false) {
++        return true;
++    }
++    if !p.passed_over.swap(true, Ordering::Relaxed) {
++        let so_far = PASSED_OVER.fetch_add(1, Ordering::Relaxed) + 1;
++        tracing::info!(
++            key = %p.key,
++            pipeline = %hashes(p),
++            masked = p.shaders.iter().any(|s| s.mask.is_some()),
++            so_far,
++            "a pipeline {what} was not prepared: not compiled while the game runs, its draws go out with the title's pipeline, the next preparation makes it (LEONIDA_PLAY_COMPILE=1: compiled now)"
++        );
++    }
++    false
++}
++
+ /// The pipeline of `p`'s shaders and state `g` for the formats `bound`:
+ /// found in the chain from `p`, or added to it (logged once per set).
+ fn variant<'a>(p: &'a Arc<Pending>, g: &GraphicsState, bound: &TargetFormats) -> &'a Arc<Pending> {
+@@ -410,6 +473,8 @@
+ /// The pipeline with a pixel shader for the console's sample mask (`super::host_pipeline_masked`)
+ /// for the bound targets. Finish its first build before recording the draw. Rendering with the
+ /// ordinary pipeline while the twin compiles lets both fading levels write the same pixels.
++/// MERGE (3 Dec 2026): one the preparation did not make is not compiled here ([`may_make`]): `None`, the
++/// draw takes the ordinary pipeline until the next preparation has made the twin.
+ pub(crate) fn masked_for<'a>(p: &'a Arc<Pending>, bound: &TargetFormats) -> Option<&'a HostPipeline> {
+     let p = match p.graphics.as_deref() {
+         Some(g) if variants_on() && p.formats != *bound && super::host::formats_differ(&p.formats, bound) => {
+@@ -421,6 +486,9 @@
+         return None;
+     }
+     note_use(p);
++    if !may_make(p, "for draws under the console's sample mask (a masked twin)") {
++        return None;
++    }
+     if p.made.get().is_none() {
+         p.make();
+     }
+--- a/d3d12/crates/leonida-gpu/src/pipeline.rs
++++ b/d3d12/crates/leonida-gpu/src/pipeline.rs
+@@ -809,7 +809,12 @@
+                     let mut shaders = p.shaders.clone();
+                     shaders[ps?] = shaders[ps?].masked(leonida_shader::emit::PixelMask { position_row });
+                     let graphics = p.host.graphics.as_deref().map(|g| Box::new(g.clone()));
+-                    Some(Arc::new(make::Pending::new(shaders, graphics)))
++                    let twin = Arc::new(make::Pending::new(shaders.clone(), graphics));
++                    // MERGE (3 Dec 2026): written down like the title's own pipelines (`known::MASKED`), so
++                    // that the preparation before the next run puts it into the pipeline library.
++                    #[cfg(windows)]
++                    known::note(twin.key(), &shaders, twin.graphics.as_deref());
++                    Some(twin)
+                 })
+                 .as_ref()?
+         }

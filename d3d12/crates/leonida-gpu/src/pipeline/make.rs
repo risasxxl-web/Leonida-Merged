@@ -59,6 +59,9 @@ pub(crate) struct Pending {
     /// formats bound at a draw ([`for_formats`]): a chain, one link per set.
     pub(crate) formats: TargetFormats,
     variant: OnceLock<Arc<Pending>>,
+    /// MERGE (3 Dec 2026): whether a draw went out without it because it was not prepared ([`may_make`]),
+    /// logged once.
+    passed_over: AtomicBool,
 }
 
 fn named(shaders: &[Arc<Shader>], name: &[u8]) -> bool {
@@ -188,6 +191,7 @@ impl Pending {
             used: AtomicBool::new(false),
             waited_us: AtomicU64::new(0),
             asked: AtomicU8::new(0),
+            passed_over: AtomicBool::new(false),
         }
     }
 
@@ -199,7 +203,19 @@ impl Pending {
         self.make_with(|| {
             let began = Instant::now();
             let made = HostPipeline::new(&self.shaders, self.graphics.as_deref());
-            super::library::note_time(&self.key, began.elapsed().as_millis() as u64);
+            let ms = began.elapsed().as_millis() as u64;
+            super::library::note_time(&self.key, ms);
+            // MERGE (3 Dec 2026): what a slow one waited for is told apart in the log: a compile has a line
+            // of its own (`library::note_compiled`), a load from the library none.
+            if ms >= 300 {
+                tracing::info!(
+                    key = %self.key,
+                    ms,
+                    masked = self.shaders.iter().any(|s| s.mask.is_some()),
+                    thread = ?std::thread::current().name(),
+                    "a pipeline took 300 ms or more to make"
+                );
+            }
             made
         });
     }
@@ -341,7 +357,12 @@ pub(crate) fn asked_waiting() -> u64 {
 
 /// A draw asked for `p`, which is not made yet: counted once. Counted before the state changes, so
 /// that [`note_made`] never takes away what was not added.
+/// MERGE (3 Dec 2026): not one the preparation put into the pipeline library: that is being loaded, not
+/// compiled (at every start some hundreds wait 2 to 3 s together while the library's file is opened).
 fn note_asked(p: &Pending) {
+    if super::library::prepared(&p.key) == Some(true) {
+        return;
+    }
     ASKED.fetch_add(1, Ordering::Relaxed);
     if p.asked.compare_exchange(0, 1, Ordering::AcqRel, Ordering::Relaxed).is_err() {
         ASKED.fetch_sub(1, Ordering::Relaxed);
@@ -372,9 +393,51 @@ fn variants_on() -> bool {
 #[cold]
 pub(crate) fn for_formats<'a>(p: &'a Arc<Pending>, bound: &TargetFormats) -> Option<&'a HostPipeline> {
     match p.graphics.as_deref() {
-        Some(g) if variants_on() => ready(variant(p, g, &super::host::formats_for(&p.formats, bound))),
+        Some(g) if variants_on() => {
+            let made_again = variant(p, g, &super::host::formats_for(&p.formats, bound));
+            if may_make(made_again, "made again for the render target formats bound at its draw") {
+                ready(made_again)
+            } else {
+                ready(p)
+            }
+        }
         _ => ready(p),
     }
+}
+
+/// `LEONIDA_PLAY_COMPILE=1`: pipelines the runtime makes itself at a draw are compiled there when the
+/// preparation did not make them ([`may_make`]), as before 3 Dec 2026.
+fn play_compile() -> bool {
+    static ON: OnceLock<bool> = OnceLock::new();
+    *ON.get_or_init(|| std::env::var_os("LEONIDA_PLAY_COMPILE").is_some_and(|v| v == "1"))
+}
+
+/// Pipelines a draw went out without because the preparation had not made them ([`may_make`]).
+pub(crate) static PASSED_OVER: AtomicU64 = AtomicU64::new(0);
+
+/// MERGE (3 Dec 2026): whether `p`, a pipeline the runtime makes itself at a draw (`what`: one made again
+/// for the formats bound there, or a masked twin), may be made now. Yes if the preparation before the run
+/// put it into the pipeline library (it is loaded from there) or there was no preparation to go by
+/// (`super::library::prepared`). If not, it is not compiled while the game runs: the draw goes out with
+/// the title's own pipeline (as with `LEONIDA_TARGET_VARIANTS=0` or `LEONIDA_SAMPLE_MASK=0`), and the
+/// next preparation makes it, for it was written down at its creation (`super::known::note`).
+/// Those were compiled on the drawing thread, one to two seconds each (a player, 2 Dec 2026: no compiling
+/// while the game is running, ever; 3 Dec: "it STILL compiles").
+fn may_make(p: &Pending, what: &str) -> bool {
+    if p.made.get().is_some() || play_compile() || super::library::prepared(&p.key) != Some(false) {
+        return true;
+    }
+    if !p.passed_over.swap(true, Ordering::Relaxed) {
+        let so_far = PASSED_OVER.fetch_add(1, Ordering::Relaxed) + 1;
+        tracing::info!(
+            key = %p.key,
+            pipeline = %hashes(p),
+            masked = p.shaders.iter().any(|s| s.mask.is_some()),
+            so_far,
+            "a pipeline {what} was not prepared: not compiled while the game runs, its draws go out with the title's pipeline, the next preparation makes it (LEONIDA_PLAY_COMPILE=1: compiled now)"
+        );
+    }
+    false
 }
 
 /// The pipeline of `p`'s shaders and state `g` for the formats `bound`:
@@ -410,6 +473,8 @@ fn variant<'a>(p: &'a Arc<Pending>, g: &GraphicsState, bound: &TargetFormats) ->
 /// The pipeline with a pixel shader for the console's sample mask (`super::host_pipeline_masked`)
 /// for the bound targets. Finish its first build before recording the draw. Rendering with the
 /// ordinary pipeline while the twin compiles lets both fading levels write the same pixels.
+/// MERGE (3 Dec 2026): one the preparation did not make is not compiled here ([`may_make`]): `None`, the
+/// draw takes the ordinary pipeline until the next preparation has made the twin.
 pub(crate) fn masked_for<'a>(p: &'a Arc<Pending>, bound: &TargetFormats) -> Option<&'a HostPipeline> {
     let p = match p.graphics.as_deref() {
         Some(g) if variants_on() && p.formats != *bound && super::host::formats_differ(&p.formats, bound) => {
@@ -421,6 +486,9 @@ pub(crate) fn masked_for<'a>(p: &'a Arc<Pending>, bound: &TargetFormats) -> Opti
         return None;
     }
     note_use(p);
+    if !may_make(p, "for draws under the console's sample mask (a masked twin)") {
+        return None;
+    }
     if p.made.get().is_none() {
         p.make();
     }

@@ -219,6 +219,30 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
   4,978 made but not stored), and pipelines marked bad only because their process was stopped from outside are
   tried again.
 
+## 3 December 2026: nothing compiled while the game runs (a new `leonida.exe`)
+
+**Changed files:** `d3d12/crates/leonida-gpu/src/pipeline/known.rs`, `pipeline/library.rs`, `pipeline/make.rs`
+and `pipeline.rs` (the exact change is `merge/patches/merge-04-no-compiling-in-play.patch`).
+
+- **Pipelines for fading objects are prepared too.** For a draw under the console's sample mask (objects that fade
+  in and out with distance) the runtime makes a second form of the title's pipeline, with a pixel shader that
+  leaves out the masked pixels. These were never written down, so the preparation before PLAY never made them,
+  and every one met in a run was compiled on the drawing thread, one to three seconds each: 26 in three minutes of
+  a player's run right after the full preparation ("it STILL compiles"). They are now written down with their
+  form, and the preparation makes them and puts them into the game's pipeline library.
+- **Nothing the runtime makes for itself is compiled during play any more.** Such a pipeline (the form above, or a
+  pipeline made again for another screen format) is loaded from the pipeline library when the preparation made
+  it. When it did not (a place never seen before), the draw goes out with the title's own pipeline until the next
+  PLAY has made it: for fading objects both levels of detail are then drawn whole while they cross-fade, for a few
+  moments, the first time only. `LEONIDA_PLAY_COMPILE=1` compiles them at the draw, as before.
+- The "SHADERS COMPILING" count leaves out pipelines that are being loaded from the library (at every start some
+  hundreds wait two to three seconds together while the library's file is opened): they are not compiled.
+- The log has a line for every pipeline the driver compiled in 50 ms or more, and for every pipeline that took
+  300 ms or more to make, so what is compiled during play can be read there.
+- Tested on the build PC at the place of the player's save, three runs: the first met 43 such pipelines and
+  compiled none of them; the next PLAY made them in 43 s; the third run compiled nothing (no driver compile line,
+  the library file not rewritten at its end) and had no frame over 100 ms while walking.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)
@@ -229,5 +253,6 @@ cache, waiting while the game runs). Measured on the build PC: 800 in about 40 s
 - `merge/MEASUREMENTS.md`: what was measured, and how
 - `merge/tools/RunFps.py`: reads the frame-rate lines out of a run's log
 
-Nothing else in `d3d12/` was changed, added or removed: only `residency.rs`, `host/menu.rs`, `pipeline/make.rs`
-and `pipeline.rs` of `d3d12/crates/leonida-gpu/src/`, and `hooks.rs` of `d3d12/crates/leonida-loader/src/`.
+Nothing else in `d3d12/` was changed, added or removed: only `residency.rs`, `host/menu.rs`, `pipeline/make.rs`,
+`pipeline/known.rs`, `pipeline/library.rs` and `pipeline.rs` of `d3d12/crates/leonida-gpu/src/`, and `hooks.rs` of
+`d3d12/crates/leonida-loader/src/`.
