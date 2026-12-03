@@ -146,7 +146,7 @@ namespace LeonidaLauncher
         {
             new[] { "settings-seriesx-1440p-24gb-card.txt", "Series X detail, 2560x1440 - card with 20 GB or more" },
             new[] { "settings-seriesx-1440p-8-to-16gb-card.txt", "Series X detail, 2560x1440 - card with 8 to 16 GB" },
-            new[] { "settings-seriess-1080p-8gb-card.txt", "Series S detail, 1920x1080 - card with 8 GB" },
+            new[] { "settings-seriess-1080p-8gb-card.txt", "Series S detail, drawn at 0.7 - card with 8 GB" },
             new[] { "settings-seriess-720p-8gb-card.txt", "Series S detail, drawn at 720 lines - lightest" },
         };
 
@@ -770,7 +770,8 @@ namespace LeonidaLauncher
         ComboBox presetBox, scaleBox, capBox;
         CheckBox fpsBox, fullBox, rtBox, nvidiaBox;
         Label savedNote;
-        static readonly string[][] Scales = { new[] { "1", "Native - sharpest" }, new[] { "0.75", "0.75" }, new[] { "0.6667", "0.667" }, new[] { "0.5", "0.5 - fastest" } };
+        // (3 Dec 2026) Series S stops the game at start above 0.7: the start scripts use 0.7 there (menu-settings.ps1).
+        static readonly string[][] Scales = { new[] { "1", "Native - sharpest (Series S: 0.7)" }, new[] { "0.75", "0.75 (Series S: 0.7)" }, new[] { "0.7", "0.7 - most for Series S" }, new[] { "0.6667", "0.667" }, new[] { "0.5", "0.5 - fastest" } };
         static readonly string[][] Caps = { new[] { "", "Game's own (60)" }, new[] { "30", "30" }, new[] { "60", "60" }, new[] { "120", "120" }, new[] { "0", "None" } };
 
         Control BuildSettings()

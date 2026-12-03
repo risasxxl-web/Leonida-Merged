@@ -77,6 +77,18 @@ if ($console -eq 'series-s') {
             Say "F1 menu: $k is for the Series X profile; with Series S it is left out (the game stops at start with it)."
         }
     }
+    # (3 Dec 2026, measured with the laptop's settings) The same check stops the game when the render scale is more
+    # than the title's Series S picture is made for: 0.75, 0.8, 0.9 and 1 stopped it 6 s after the start, 0.7 and
+    # 0.6667 ran. A player's laptop had "1 = NATIVE" saved and every start crashed.
+    # Series X takes 1. With Series S anything above 0.7 is started at 0.7.
+    foreach ($k in 'LEONIDA_RENDER_SCALE', 'LEONIDA_RENDER_SCALE_MIN') {
+        $text = Now $k
+        $value = 0.0
+        if ($text -and [double]::TryParse($text, [Globalization.NumberStyles]::Float, [Globalization.CultureInfo]::InvariantCulture, [ref]$value) -and $value -gt 0.7) {
+            $set[$k] = '0.7'
+            Say "Render scale ${text}: the Series S profile stops the game at start above 0.7, so 0.7 is used."
+        }
+    }
 }
 if ($console -eq 'series-x') {
     # (2 Dec 2026) The original script turns this on as an experimental path ("the world is not lit on this path

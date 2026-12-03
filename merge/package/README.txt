@@ -84,7 +84,9 @@ Which settings file
   settings-seriess-720p-8gb-card.txt         LIGHTER: Series S profile (1920x1080 picture) drawn at 720 lines and
                                              enlarged by the game's own upscaler. For a card with 8 GB.
                                              NOT TESTED by the people who made this package.
-  settings-seriess-1080p-8gb-card.txt        The same, drawn at all 1080 lines: sharper, heavier. NOT TESTED.
+  settings-seriess-1080p-8gb-card.txt        The same, drawn at 0.7 (756 lines): a little sharper. Series S cannot
+                                             go higher: above 0.7 the game stops as it starts, so a render scale
+                                             above 0.7 (also "Native") is started at 0.7 with Series S.
 
   How to choose one: copy it to a file named settings.txt in this folder. Every .cmd file here then uses it.
   Delete settings.txt to go back. "Choose settings - lighter, for an 8 GB card.cmd" does that copy for the

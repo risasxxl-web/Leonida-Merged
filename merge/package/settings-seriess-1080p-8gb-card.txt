@@ -1,5 +1,7 @@
 # LIGHTER SETTINGS FOR A GRAPHICS CARD WITH 8 GB (for example a laptop with 32 GB of RAM)
-# The console's Series S profile (its picture is 1920x1080), drawn at 1080 lines (LEONIDA_RENDER_SCALE=1): sharper and heavier than the 720-line file.
+# The console's Series S profile (its picture is 1920x1080), drawn at 0.7 of it (LEONIDA_RENDER_SCALE=0.7, 756 lines): a little sharper
+# than the 720-line file. All 1080 lines are not possible with Series S: above 0.7 the game stops at its own check as it
+# starts (measured 3 Dec 2026: 0.75, 0.8, 0.9 and 1 stopped it, 0.7 and 0.6667 ran), so the launchers start it at 0.7.
 # No DLSS, no frame generation. The game's motion blur is left out, as the original project does by default.
 # Where the values come from: the original project's own script (d3d12/scripts/play-nvidia.ps1 with
 # -Resolution 1080 -NoFrameGen -NoSmoothMotion -Fullscreen -WindowsBarMB 0), printed with -DryRun on 2 December 2026.
@@ -49,7 +51,7 @@ LEONIDA_QUICK_FIND_WINDOWS=1
 LEONIDA_REFLECT_MOST=0.5
 LEONIDA_RELAY=2
 LEONIDA_RELAY_COPY=1
-LEONIDA_RENDER_SCALE=1
+LEONIDA_RENDER_SCALE=0.7
 LEONIDA_RT_RESOLVE=1
 LEONIDA_SECTION_MB=16
 LEONIDA_SHOW_AFTER=1

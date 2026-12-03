@@ -243,6 +243,21 @@ and `pipeline.rs` (the exact change is `merge/patches/merge-04-no-compiling-in-p
   compiled none of them; the next PLAY made them in 43 s; the third run compiled nothing (no driver compile line,
   the library file not rewritten at its end) and had no frame over 100 ms while walking.
 
+## 3 December 2026, later: Series S above render scale 0.7 (package; `leonida.exe` as in `v2026.12.03.1`)
+
+**Changed files:** `merge/package/menu-settings.ps1`, `merge/package/settings-seriess-1080p-8gb-card.txt`,
+`merge/package/README.txt`, `merge/launcher/LeonidaLauncher.cs`.
+
+- **Crash at every start with the Series S profile and a render scale above 0.7.** A player's laptop had render
+  scale "Native" (1) saved, and the game stopped at its own check about 6 s after every start (an `int3` in the
+  title at image+0x2219650, the same check as the Series S / `LEONIDA_OUTPUT` crash of 2 December). Reproduced on
+  the build PC with that laptop's settings: 1, 0.9, 0.8 and 0.75 stopped the game, 0.7 and 0.6667 ran (0.7 with
+  the laptop's 16:10 window shape into the opening scene). The Series X profile takes 1 as before. The start
+  scripts now start Series S at 0.7 when a higher render scale is chosen (in the settings file, the launcher or
+  F1) and say so in the window.
+- `settings-seriess-1080p-8gb-card.txt` asked for all 1080 lines (1), which can never have started: it now asks for
+  0.7. The launcher's choices say which ones Series S turns into 0.7 and offer 0.7.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)
