@@ -307,6 +307,13 @@ and `darner.exe` built from it in the package. This is the notice of modificatio
   as failed ("ended with code ."), and PLAY stopped with "Not everything is prepared yet, so the game was not
   started" every time, on every PC. The handle is now taken at the start. A player reported it on a laptop.
 
+## 4 December 2026, later: `leonida.exe` rebuilt without the build PC's folder names (source unchanged)
+
+- `leonida.exe` is built again from the unchanged `d3d12/` with the same command, now with `--remap-path-prefix`
+  for the build PC's folders (as `darner.exe` already was). The earlier builds carried those folder paths in their
+  error and source locations. The shader translator's fingerprint is the same, so what a PC has already prepared
+  is kept.
+
 ## Added files (not part of the original source)
 
 - `README.md`, `CHANGES.md` (this file), `LICENSE` (a copy of `d3d12/LICENSE`)
